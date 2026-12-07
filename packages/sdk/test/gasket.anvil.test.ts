@@ -119,6 +119,16 @@ describe.skipIf(!hasAnvil())("SDK against GasketSponsor on anvil", () => {
     expect(pf.ok).toBe(true);
   });
 
+  it("preflight checks the payer's registry gas price cap, which the sponsor set at deploy", async () => {
+    const cap = parseEther("0.00001"); // the sponsor's maxFeePerGas, pushed to the registry by its constructor
+    const ok = await preflight(pub, { sender: alice.address, to: counter, data: incrementData(1n), payer: sponsor, gasLimit: 100000n, maxFeePerGas: cap });
+    expect(ok.payerMaxGasPrice).toBe(cap);
+    expect(ok.steps.find((s) => s.name === "fee")?.status).toBe("pass");
+    const over = await preflight(pub, { sender: alice.address, to: counter, data: incrementData(1n), payer: sponsor, gasLimit: 100000n, maxFeePerGas: cap + 1n });
+    expect(over.ok).toBe(false);
+    expect(over.steps.find((s) => s.name === "fee")?.detail).toContain("TX_SPONSOR_GASPRICE_TOO_HIGH");
+  });
+
   it("preflight names the refusal: no bucket for carol, target revert for increment(0)", async () => {
     const c = await preflight(pub, { sender: carol.address, to: counter, data: incrementData(1n), payer: sponsor, gasLimit: 100000n, maxFeePerGas: 10n ** 9n });
     expect(c.ok).toBe(false);

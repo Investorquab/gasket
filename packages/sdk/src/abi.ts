@@ -10,6 +10,7 @@ export const sponsorAbi = parseAbi([`function willPay(${PAYMENT_CONTEXT} ctx) re
 export const registryAbi = parseAbi([
   "function lockFor(address sponsor) payable",
   "function lockedBalanceOf(address sponsor) view returns (uint256)",
+  "function maxGasPriceOf(address sponsor) view returns (uint256)",
 ]);
 
 /** GasketSponsor: the parts the SDK and CLI read and write. */
@@ -19,6 +20,8 @@ export const gasketAbi = parseAbi([
   "function remainingBudget(address account) view returns (uint256)",
   "function bucketOf(address account) view returns (uint32)",
   "function lockedBalance() view returns (uint256)",
+  "function registry() view returns (address)",
+  "function registryMaxGasPrice() view returns (uint256)",
   "function accounts(address) view returns (uint32 bucketId, uint32 windowCount, uint64 windowStart, uint64 lastSponsoredAt, uint8 strikes, bool pending)",
   "function buckets(uint32) view returns (uint128 budgetPerPeriod, uint128 spent, uint64 period)",
   "function config() view returns (uint64 periodSeconds, uint64 maxGasLimit, uint128 maxFeePerGas, uint32 maxCallsPerWindow, uint64 windowSeconds, uint64 cooldownSeconds, uint8 maxStrikes, uint64 strikeCooldown, uint128 globalCapPerPeriod, uint128 minLockedBalance)",

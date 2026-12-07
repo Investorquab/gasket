@@ -12,7 +12,9 @@
  *   3. the sponsor approves: previewWillPay on a Gasket sponsor (returns the reason), otherwise an eth_call
  *      of willPay from the sender (verified on Atlantic: it predicts approval exactly and writes nothing).
  *      eth_estimateGas does NOT predict approval: it returns an estimate even for unapproved senders.
- *   4. on a Gasket sponsor, the reservation fits the sender's remaining budget.
+ *   4. on a Gasket sponsor, the reservation fits the sender's remaining budget;
+ *   5. maxFeePerGas is within the payer's gas price cap in the SponsorRegistry. The node refuses anything above
+ *      it (TX_SPONSOR_GASPRICE_TOO_HIGH), and a sponsor that never set a cap has 0, so it can sponsor nothing.
  */
 import {
   type Address,
@@ -24,8 +26,8 @@ import {
   encodeFunctionData,
   numberToHex,
 } from "viem";
-import { gasketAbi, sponsorAbi } from "./abi.js";
-import { GAS_BUFFER_BPS } from "./constants.js";
+import { gasketAbi, registryAbi, sponsorAbi } from "./abi.js";
+import { ATLANTIC, GAS_BUFFER_BPS } from "./constants.js";
 import { type ReasonInfo, reasonOf } from "./reasons.js";
 
 export interface PreflightInput {
@@ -37,7 +39,10 @@ export interface PreflightInput {
   payerData?: Hex;
   /** Use this gas limit instead of estimating. */
   gasLimit?: bigint;
-  /** Use this fee instead of eth_gasPrice. */
+  /** The SponsorRegistry to read the payer's gas price cap from. Default: the payer's own `registry()` if it
+   *  is a Gasket sponsor, otherwise the Atlantic registry. */
+  registry?: Address;
+  /** Use this fee instead of the latest base fee. */
   maxFeePerGas?: bigint;
   maxPriorityFeePerGas?: bigint;
 }
@@ -45,7 +50,7 @@ export interface PreflightInput {
 export type StepStatus = "pass" | "fail" | "skip";
 
 export interface PreflightStep {
-  name: "account" | "target" | "gas" | "sponsor" | "budget";
+  name: "account" | "target" | "gas" | "fee" | "sponsor" | "budget";
   status: StepStatus;
   detail: string;
 }
@@ -64,6 +69,8 @@ export interface PreflightResult {
   /** gasLimit * maxFeePerGas: what the sponsor reserves up front. */
   reservation: bigint;
   remainingBudget?: bigint;
+  /** The payer's gas price cap in the SponsorRegistry, when readable. */
+  payerMaxGasPrice?: bigint;
 }
 
 export function buildContext(args: {
@@ -165,6 +172,27 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   }
   const reservation = gasLimit * maxFeePerGas;
 
+  // 3b. the payer's gas price cap in the registry (the node checks this before willPay)
+  let payerMaxGasPrice: bigint | undefined;
+  try {
+    const registry =
+      input.registry ??
+      (await client.readContract({ address: input.payer, abi: gasketAbi, functionName: "registry" }).catch(() => ATLANTIC.sponsorRegistry));
+    payerMaxGasPrice = await client.readContract({ address: registry, abi: registryAbi, functionName: "maxGasPriceOf", args: [input.payer] });
+    const ok = maxFeePerGas <= payerMaxGasPrice;
+    steps.push({
+      name: "fee",
+      status: ok ? "pass" : "fail",
+      detail: ok
+        ? `maxFeePerGas ${maxFeePerGas} wei is within the payer's registry cap ${payerMaxGasPrice}`
+        : payerMaxGasPrice === 0n
+          ? "the payer has no gas price cap in the SponsorRegistry (0): the node refuses every request (TX_SPONSOR_GASPRICE_TOO_HIGH)"
+          : `maxFeePerGas ${maxFeePerGas} wei is above the payer's registry cap ${payerMaxGasPrice}: the node would refuse it (TX_SPONSOR_GASPRICE_TOO_HIGH)`,
+    });
+  } catch {
+    steps.push({ name: "fee", status: "skip", detail: "the payer's registry gas price cap is not readable here" });
+  }
+
   // 4. sponsor approval
   const ctx = buildContext({ chainId, sender: input.sender, nonce, gasLimit, maxFeePerGas, to: input.to, value, data: input.data, payerData });
   let isGasket = false;
@@ -204,5 +232,5 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   }
 
   const ok = steps.every((s) => s.status !== "fail") && sponsorOk && targetOk;
-  return { ok, steps, reason, isGasket, nonce, gasLimit, estimatedGas, maxFeePerGas, maxPriorityFeePerGas, reservation, remainingBudget };
+  return { ok, steps, reason, isGasket, nonce, gasLimit, estimatedGas, maxFeePerGas, maxPriorityFeePerGas, reservation, remainingBudget, payerMaxGasPrice };
 }

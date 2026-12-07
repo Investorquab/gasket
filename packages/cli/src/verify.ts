@@ -281,6 +281,8 @@ export function predictionOf(p: Probe, pf: PreflightResult): { predicted: Expect
   const sponsorOk = pf.steps.find((s) => s.name === "sponsor")?.status === "pass";
   const targetOk = pf.steps.find((s) => s.name === "target")?.status === "pass";
   const budgetOk = pf.steps.find((s) => s.name === "budget")?.status !== "fail";
+  // The node checks the payer's registry gas price cap before willPay: over it, nothing else matters.
+  if (pf.steps.find((s) => s.name === "fee")?.status === "fail") return { predicted: "refused", reason: "GASPRICE_OVER_REGISTRY_CAP" };
   const reason = pf.reason && pf.reason.code !== "OK" ? pf.reason.code : budgetOk ? undefined : "BUCKET_EMPTY";
   if (!sponsorOk || !budgetOk) return { predicted: "refused", reason };
   if (p.kind === "direct-willpay") return { predicted: "self-paid" };
