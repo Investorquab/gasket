@@ -44,6 +44,8 @@ Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil
 
 ### 1. Deploy and run live (needs the developer)
 
+**State on 2026-12-08:** `.env` holds five throwaway wallets generated locally (run `pnpm gasket check-account $A` etc. to see addresses; keys never printed). All have 0 PHRS and no official target (`sponsoredTarget` is zero), so they can rehearse the run on our own sponsor but **cannot** send the official CTL2 control: that needs the organisers' assigned A/B/C. Waiting on PHRS for the deployer (about 0.15) and A (about 0.01). Note: an unactivated throwaway A may be refused by the node for 0x53 (see the activation question).
+
 1. Developer fills `.env` (copy `packages/cli`'s `gasket init` output or the root `.env.example`): `DEPLOYER_PRIVATE_KEY` (funded with a little PHRS), `PRIVATE_KEY_A/B/C`, `VOUCHER_SIGNER_PRIVATE_KEY`, optionally `PHAROS_RPC_URL` (ZAN or Alchemy).
 2. `pnpm gasket deploy` (dry run), then `--broadcast`. `pnpm gasket fund 0.05 --broadcast`.
 3. `pnpm gasket preflight --from $A` should PASS. `pnpm gasket verify` (dry run) must show no `<- differs` except possibly CTL2.
