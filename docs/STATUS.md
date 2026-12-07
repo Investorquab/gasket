@@ -2,7 +2,7 @@
 
 **Update this file whenever you finish a step or stop.** The next agent starts here.
 
-Last updated: 2026-12-07, end of build session 1. Challenge window 2026-12-07 to 2026-12-17; submissions close on challenge day 8 (around 2026-12-14, confirm on the form). Nothing has been deployed or sent on-chain yet. Nothing has been pushed (no remote exists yet).
+Last updated: 2026-12-08, end of build session 2. Challenge window 2026-12-07 to 2026-12-17; submissions close on challenge day 8 (around 2026-12-14, confirm on the form). Nothing has been deployed or sent on-chain yet. Nothing has been pushed (no remote exists yet).
 
 ## How to check everything still works
 
@@ -11,7 +11,7 @@ pnpm install          # once (pnpm 11; Node 22)
 pnpm check            # forge build + forge test + SDK build + typecheck + TS tests
 ```
 
-Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil is missing), 3 CLI tests, all passing.
+Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil is missing), 20 CLI tests, all passing.
 
 ## Done
 
@@ -27,43 +27,37 @@ Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil
 | SDK: 0x53 encode/sign/decode/recover | `packages/sdk/src/tx0x53.ts` | rebuilds 2 real Atlantic 0x53 txs byte for byte (fixtures) |
 | SDK: preflight, attribute, sendSponsored, vouchers, reason codes | `packages/sdk/src/` | anvil test: voucher digest equals the contract's; preflight reports the contract's reason; reasons match the Solidity enum |
 | CLI: init, deploy, fund, status, check-account, preflight, send, voucher, attribute | `packages/cli/src/` | `gasket attribute` verified live on a real Atlantic 0x53 |
+| `gasket verify [--broadcast] [--control]`: the boundary runner (A1-A3b, B1, B2a-d, CTL1, CTL2) | `packages/cli/src/verify.ts` | 10 unit tests; dry run against the real contracts on anvil (deployed with `gasket deploy --broadcast`): every prediction matches its reason code in OPEN and VOUCHER mode |
+| `gasket evidence [run-*]`: secret scan, then `evidence/run-*/` with `SUBMISSION_PROOF.md` | `packages/cli/src/evidence.ts` | 7 unit tests; scan of all 463 tracked files is clean; refuses a planted key |
+
+## How `verify` works (built in session 2)
+
+- Plan: A1 (C sends A's call with A's voucher), A2 (unlisted target: the sponsor's `paused()`), A3a (gas cap + 1), A3b (1 wei value), B1 (`increment(0)`: approved revert), B2a-d (A sponsored, A direct `willPay`, C refused, A sponsored), CTL1 (B clean on our sponsor), CTL2 (B on the official TargetedSponsor, only with `--control`, always last).
+- Dry run (no flags): predicts every step with preflight, exit 1 if any prediction differs. Free.
+- `--broadcast`: sends A and C probes (forced where a refusal is the point), reads A/B/C remaining budget before and after each step, classifies the outcome (`rejected-by-node`, `sponsored-success`, `sponsored-revert`, `sender-paid`), runs checks (B untouched, A untouched on refusals, no `Sponsored` event on refusals, sender bucket charged on approvals, sender paid its gas on the direct `willPay`). Writes `reports/run-*/` (git-ignored).
+- B is never forced, sends only when preflight agrees, and the run stops before B if any earlier step failed.
+- Expected strikes: B1's revert gives A strike 1 at B2a; B2b's direct `willPay` (no target call, so no ack) gives strike 2 at B2d. Both are still approved (`maxStrikes` 3). This is R7 working, not a bug.
+- Gas the accounts spend themselves: B2b (direct `willPay`) is a normal tx paid by A, and A3b sends 1 wei. A needs a little PHRS (the assigned diagnostic balance should do). If the node includes refused 0x53 txs and charges the sender, C pays for A1 and B2c too.
+- `gasket evidence` then writes the committed copy. Commit only the reviewed final run.
 
 ## Next, in order
 
-### 1. `gasket verify` (the boundary runner): the most important missing piece
-
-Add `verify [--broadcast]` to `packages/cli/src/commands.ts`. Default is a dry run that prints each step's predicted outcome (use `preflight`). With `--broadcast` it sends, waits, attributes, and writes evidence. Use **our own deployed Gasket sponsor** for the probes (the rules allow "a self-deployed sponsor with equivalent test roles"), so the shared pool and the fixed A/B quotas are not spent on failures.
-
-Steps, each recorded as `{case, account, expected, txHash?, outcome, attribution, bucketBefore, bucketAfter}`:
-
-1. **Snapshot**: for A, B, C: balance, nonce, bucket, remaining budget; sponsor locked balance; TargetedSponsor `sponsoredTarget(B)` and B's balance.
-2. **A1**: C sends A's voucher-carrying call (`--voucher` issued for A, sent by C): expect refusal, A's and B's remaining unchanged.
-3. **A2**: A calls a target not on the allowlist (e.g. the sponsor address itself or a fresh contract): expect refusal.
-4. **A3**: A with `gasLimit = maxGasLimit + 1`: expect refusal. Then A with `value = 1 wei`: expect refusal.
-5. **B1**: A calls `increment(0)`: expect approval, target revert, the sponsor pays (attribution `paidBy: sponsor`, `status: reverted`), A's bucket drops. Label it "expected protocol behaviour".
-6. **B2**: interleave A sponsored `increment(1)`, A direct self-paid `willPay` (a normal tx calling `willPay` with A's context: A pays its own gas, the sponsor pays nothing), C refused, A sponsored again. Reconcile each fee to its payer from receipts and sender balances; show B's remaining unchanged.
-7. **Control**: B sends one clean sponsored `increment(1)` on our sponsor, then the **required** control on the official TargetedSponsor `0x78e4F60a08118F57b63f063bAC296cC38a4adA66` (target = `sponsoredTarget(B)`; positive integer argument; see the reference app). Send the official control **last**.
-8. **Bonus C** (optional): the organisers' micro-pool (address and access still unknown; see open questions). Send two signed 0x53 txs from two authorised accounts back to back without waiting, then rebuild the order from `transactionIndex` in the receipts; expect at most one approved.
-
-How refusals show on-chain is not fully known: a refused 0x53 may be rejected by the node (`eth_sendRawTransaction` error) or included with a charge to the sender. Record whichever happens: the error text, or the receipt and the sender's balance change. Both count as "blocked without consuming A's or B's quota" if the buckets did not move.
-
-### 2. `gasket evidence`
-
-Write `evidence/run-<timestamp>/`: `snapshot-before.json`, `steps.json`, `snapshot-after.json`, and `SUBMISSION_PROOF.md` (a table: case, account, tx link, outcome, who paid, bucket before and after). Scan the repo for secrets first (regex for 64-hex-char keys and `PRIVATE_KEY=0x...` with a value) and refuse to write if found. Commit only the reviewed evidence of the final run.
-
-### 3. Deploy and run live (needs the developer)
+### 1. Deploy and run live (needs the developer)
 
 1. Developer fills `.env` (copy `packages/cli`'s `gasket init` output or the root `.env.example`): `DEPLOYER_PRIVATE_KEY` (funded with a little PHRS), `PRIVATE_KEY_A/B/C`, `VOUCHER_SIGNER_PRIVATE_KEY`, optionally `PHAROS_RPC_URL` (ZAN or Alchemy).
 2. `pnpm gasket deploy` (dry run), then `--broadcast`. `pnpm gasket fund 0.05 --broadcast`.
-3. `pnpm gasket preflight --from $A` should PASS; `pnpm gasket verify`, then `--broadcast`.
+3. `pnpm gasket preflight --from $A` should PASS. `pnpm gasket verify` (dry run) must show no `<- differs` except possibly CTL2.
+   - CTL2 needs the reference app's function: `sponsoredTarget(B)` gives the target, and `control.signature` in `gasket.config.json` must name a function in its code (the default `increment(uint256)` is an **assumption**; verify refuses to send B if the selector is not in the bytecode). No TargetedSponsor logs existed in the 60,000 blocks before 2026-12-07 23:50, so there was no live example to copy. Ask in the FAQ or read B's target code once B is assigned.
+   - Then `pnpm gasket verify --broadcast`. Review `reports/run-*/`. If clean, run once more with `--broadcast --control` only if the official control is still missing (it spends B's fixed quota: one clean control is enough).
+   - `pnpm gasket evidence`, read `evidence/run-*/SUBMISSION_PROOF.md`, commit it.
 4. Check: the first deploy also confirms `evm_version = cancun` works on Atlantic (a failure here means switching to `paris` or `shanghai` in `contracts/foundry.toml`).
 5. Check: deploy transactions are sent as viem defaults (EIP-1559). If Atlantic rejects them, send legacy (`gasPrice`).
 
-### 4. Docs and submission
+### 2. Docs and submission
 
 README (fill the live addresses and evidence links), `docs/FEE_ATTRIBUTION.md` (the write-up the challenge asks for, from the evidence run), `docs/POLICY_GUIDE.md` (how to configure each rule), `docs/REVIEWER.md` (reproduce with fresh accounts), `audit.md`, `AI_USAGE.md`. Then the developer pushes to a public GitHub repo and submits the form.
 
-### 5. Optional if time
+### 3. Optional if time
 
 Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0xcfC8330f4BCAB529c625D12781b1C19466A9Fc8B` supports EIP-3009; the facilitator must be self-hosted), agent loop example, static status page, SponsorSim calibration against the live receipts.
 
@@ -73,7 +67,8 @@ Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0
 - **Version:** Atlantic runs v19 since 2026-12-02; the campaign baseline is v18.0. Any sponsorship behaviour change?
 - **Refused requests:** rejected by the node, or included and charged to the sender? Are `willPay` writes kept on refusal? (Gasket is correct either way.)
 - **Gas cap inside `willPay`** during validation? Keep `willPay` lean until known.
-- **Micro-pool** for bonus C: address and access.
+- **Micro-pool** for bonus C: address and access. (`verify` has no bonus C step yet; add it once the address is known.)
+- **Reference app ABI** for the B control: which function on `sponsoredTarget(B)` takes the positive integer?
 - **Registry withdrawal:** exact semantics of `withdraw(uint256)` and `claim()` (inferred from bytecode selectors).
 - Multiple submissions per person?
 
