@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+/// @notice One call inside a Pharos sponsored (type 0x53) transaction.
+struct Call {
+    address to;
+    uint256 value;
+    bytes data;
+}
+
+/// @notice The 8-field context Pharos Atlantic passes to a sponsor's `willPay`.
+/// @dev Field order and types must match the protocol exactly: the selector of
+///      `willPay((uint256,address,uint64,uint64,uint256,uint256,(address,uint256,bytes)[],bytes))`
+///      is 0x1e0cf379. The older 7-field context is obsolete on Atlantic.
+struct PaymentContext {
+    uint256 chainId;
+    address sender;
+    uint64 nonce;
+    uint64 contextFlags;
+    uint256 gasLimit;
+    uint256 maxFeePerGas;
+    Call[] calls;
+    bytes payerData;
+}
+
+/// @notice A Pharos sponsor (payer) contract.
+/// @dev Protocol facts this interface relies on (see docs/research/RESEARCH.md, "Day-1 spike results"):
+///      - the protocol calls `willPay` during 0x53 validation, before the target call, with
+///        `msg.sender == ctx.sender` (the official FaucetSponsor only approves from the sender);
+///      - storage written here persists even if the target call later reverts;
+///      - the upfront reservation is `gasLimit * maxFeePerGas`; the registry settles
+///        `gasUsed * effectiveGasPrice` at block end.
+interface ISponsor {
+    function willPay(PaymentContext calldata ctx) external returns (bool);
+}
+
+/// @notice The shared Pharos SponsorRegistry (Atlantic: 0x6971878d08a820dcd2ac83a879752788ade4f6c5).
+/// @dev `lockFor` is permissionless (checked by eth_call on 2026-12-07). The withdrawal functions
+///      are taken from the deployed bytecode's selectors; their exact semantics are not documented.
+interface ISponsorRegistry {
+    function lockFor(address sponsor) external payable;
+    function lockedBalanceOf(address sponsor) external view returns (uint256);
+    function withdraw(uint256 amount) external;
+    function claim() external;
+}
