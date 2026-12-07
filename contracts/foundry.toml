@@ -25,3 +25,7 @@ fail_on_revert = false
 
 [rpc_endpoints]
 atlantic = "${PHAROS_RPC_URL}"
+
+[lint]
+# block.timestamp drives budget periods and cooldowns by design (minutes to days, not seconds).
+exclude_lints = ["block-timestamp"]

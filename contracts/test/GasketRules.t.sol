@@ -1,0 +1,494 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {GasketFixture} from "./GasketFixture.sol";
+import {GasketSponsor} from "../src/GasketSponsor.sol";
+import {Reason, AccessMode, Voucher} from "../src/GasketTypes.sol";
+import {PaymentContext, Call} from "../src/interfaces/ISponsor.sol";
+import {GaslessCounter} from "../src/examples/GaslessCounter.sol";
+import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+
+/// @notice A minimal EIP-1271 wallet that accepts signatures from one EOA key.
+contract Mock1271Wallet is IERC1271 {
+    address public immutable key;
+
+    constructor(address key_) {
+        key = key_;
+    }
+
+    function isValidSignature(bytes32 hash, bytes memory sig) external view returns (bytes4) {
+        return ECDSA.recover(hash, sig) == key ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
+    }
+}
+
+/// @notice One test per rule, asserting the exact reason code, so a test cannot pass for the wrong reason.
+contract GasketRulesTest is GasketFixture {
+    address internal alice = makeAddr("alice");
+    address internal bob = makeAddr("bob");
+    address internal carol = makeAddr("carol");
+
+    function setUp() public virtual {
+        _setUpSim();
+        _deployGasket(_defaultConfig());
+        _assign(alice, BUCKET_A);
+        _assign(bob, BUCKET_B);
+    }
+
+    // ---- helpers -------------------------------------------------------------------------------
+
+    function _reason(SimTx memory t) internal view returns (Reason r) {
+        (, r,) = sponsor.previewWillPay(buildContext(t));
+    }
+
+    function _setConfig(GasketSponsor.Config memory c) internal {
+        vm.prank(owner);
+        sponsor.setConfig(c);
+    }
+
+    // ---- basics --------------------------------------------------------------------------------
+
+    function test_preview_approves_andWritesNothing() public {
+        uint256 before = sponsor.remainingBudget(alice);
+        (bool ok, Reason r, uint256 reserved) = sponsor.previewWillPay(buildContext(_incrementTx(alice, 1)));
+        assertTrue(ok);
+        assertEq(uint8(r), uint8(Reason.OK));
+        assertEq(reserved, COST);
+        assertEq(sponsor.remainingBudget(alice), before, "preview must not spend");
+    }
+
+    function test_approvedCall_chargesReservation_andRunsTarget() public {
+        SimResult memory res = sponsoredTx(_incrementTx(alice, 3));
+        assertTrue(res.approved && res.success);
+        assertEq(counter.countOf(alice), 3, "msg.sender is preserved");
+        assertEq(sponsor.remainingBudget(alice), BUDGET - COST, "reservation charged, not gasUsed");
+    }
+
+    function test_wrongCaller_isRefused() public {
+        PaymentContext memory ctx = buildContext(_incrementTx(alice, 1));
+        vm.prank(carol); // someone else calling willPay with alice as ctx.sender
+        vm.expectEmit(true, false, false, true, address(sponsor));
+        emit GasketSponsor.Refused(alice, Reason.WRONG_CALLER);
+        assertFalse(sponsor.willPay(ctx));
+        assertEq(sponsor.remainingBudget(alice), BUDGET);
+    }
+
+    function test_wrongChain_isRefused() public {
+        PaymentContext memory ctx = buildContext(_incrementTx(alice, 1));
+        ctx.chainId = 1;
+        (, Reason r,) = sponsor.previewWillPay(ctx);
+        assertEq(uint8(r), uint8(Reason.WRONG_CHAIN));
+    }
+
+    function test_twoCalls_isRefused() public {
+        PaymentContext memory ctx = buildContext(_incrementTx(alice, 1));
+        Call[] memory calls = new Call[](2);
+        calls[0] = ctx.calls[0];
+        calls[1] = ctx.calls[0];
+        ctx.calls = calls;
+        (, Reason r,) = sponsor.previewWillPay(ctx);
+        assertEq(uint8(r), uint8(Reason.BAD_CALL_COUNT));
+    }
+
+    // ---- R1 call allowlist ---------------------------------------------------------------------
+
+    function test_R1_unknownTarget_unknownSelector_value() public {
+        SimTx memory t = _incrementTx(alice, 1);
+        t.to = carol;
+        assertEq(uint8(_reason(t)), uint8(Reason.TARGET_NOT_ALLOWED));
+
+        t = _incrementTx(alice, 1);
+        t.data = abi.encodeWithSignature("countOf(address)", alice);
+        assertEq(uint8(_reason(t)), uint8(Reason.TARGET_NOT_ALLOWED));
+
+        t = _incrementTx(alice, 1);
+        t.value = 1 wei;
+        assertEq(uint8(_reason(t)), uint8(Reason.VALUE_NOT_ALLOWED));
+    }
+
+    function test_R1_valueAllowed_whenRuleSaysSo() public {
+        vm.prank(owner);
+        sponsor.setCallRule(address(counter), GaslessCounter.increment.selector, true, true, 0);
+        SimTx memory t = _incrementTx(alice, 1);
+        t.value = 1 wei;
+        assertEq(uint8(_reason(t)), uint8(Reason.OK));
+    }
+
+    function test_R1_ruleCanBeDisabled() public {
+        vm.prank(owner);
+        sponsor.setCallRule(address(counter), GaslessCounter.increment.selector, false, false, 0);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.TARGET_NOT_ALLOWED));
+    }
+
+    // ---- R2 gas and fee caps -------------------------------------------------------------------
+
+    function test_R2_globalGasCap_andFeeCap() public {
+        SimTx memory t = _incrementTx(alice, 1);
+        t.gasLimit = GAS_CAP + 1;
+        assertEq(uint8(_reason(t)), uint8(Reason.GAS_LIMIT_TOO_HIGH));
+        t = _incrementTx(alice, 1);
+        t.maxFeePerGas = FEE_CAP + 1;
+        assertEq(uint8(_reason(t)), uint8(Reason.FEE_TOO_HIGH));
+    }
+
+    function test_R2_perRuleGasCap_isTighter() public {
+        vm.prank(owner);
+        sponsor.setCallRule(address(counter), GaslessCounter.increment.selector, true, false, 50_000);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.GAS_LIMIT_TOO_HIGH));
+    }
+
+    // ---- R3 buckets ----------------------------------------------------------------------------
+
+    function test_R3_noBucket() public view {
+        assertEq(uint8(_reason(_incrementTx(carol, 1))), uint8(Reason.NO_BUCKET));
+    }
+
+    function test_R3_bucketRunsDry_thenResetsNextPeriod() public {
+        for (uint256 i; i < 10; ++i) {
+            assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        }
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.BUCKET_EMPTY));
+        assertEq(sponsor.remainingBudget(bob), BUDGET, "bob's bucket is separate");
+        vm.warp(block.timestamp + 1 days);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.OK), "new period, fresh budget");
+        assertEq(sponsor.remainingBudget(alice), BUDGET);
+    }
+
+    function test_R3_defaultBucket_coversUnassignedAccounts() public {
+        vm.startPrank(owner);
+        sponsor.setBucket(9, BUDGET);
+        sponsor.setDefaultBucket(9);
+        vm.stopPrank();
+        assertEq(uint8(_reason(_incrementTx(carol, 1))), uint8(Reason.OK));
+        assertEq(sponsor.bucketOf(carol), 9);
+    }
+
+    function test_R3_sharedGroupBucket_isolatedFromOthers() public {
+        vm.prank(owner);
+        sponsor.setBucket(BUCKET_SHARED, uint128(COST * 2));
+        _assign(alice, BUCKET_SHARED);
+        _assign(carol, BUCKET_SHARED);
+        assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        assertTrue(sponsoredTx(_incrementTx(carol, 1)).approved);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.BUCKET_EMPTY), "group budget shared");
+        assertEq(sponsor.remainingBudget(bob), BUDGET, "other buckets untouched");
+    }
+
+    function test_R3_onlyBucketManagerOrOwner() public {
+        vm.prank(carol);
+        vm.expectRevert(GasketSponsor.NotBucketManager.selector);
+        sponsor.setBucket(5, 1);
+
+        vm.prank(owner);
+        sponsor.setBucketManager(bob);
+        vm.prank(bob);
+        sponsor.setBucket(5, 1);
+        vm.prank(owner);
+        vm.expectRevert(GasketSponsor.BadBucket.selector);
+        sponsor.setBucket(0, 1);
+    }
+
+    // ---- R4 rate limit and cooldown ------------------------------------------------------------
+
+    function test_R4_cooldown() public {
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.cooldownSeconds = 60;
+        _setConfig(c);
+        assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.COOLDOWN));
+        vm.warp(block.timestamp + 60);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.OK));
+    }
+
+    function test_R4_rateLimit_perWindow() public {
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.maxCallsPerWindow = 2;
+        c.windowSeconds = 1 hours;
+        _setConfig(c);
+        assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.RATE_LIMITED));
+        assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.OK), "limits are per account");
+        vm.warp(block.timestamp + 1 hours);
+        assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved, "new window");
+    }
+
+    function test_R4_rateLimitNeedsWindow() public {
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.maxCallsPerWindow = 2;
+        vm.prank(owner);
+        vm.expectRevert(GasketSponsor.BadConfig.selector);
+        sponsor.setConfig(c);
+    }
+
+    // ---- R5 vouchers ---------------------------------------------------------------------------
+
+    function _voucherMode() internal {
+        vm.prank(owner);
+        sponsor.setAccessMode(AccessMode.VOUCHER, bytes32(0));
+    }
+
+    function test_R5_voucher_happyPath_andReplayRefused() public {
+        _voucherMode();
+        SimTx memory t = _withVoucher(_incrementTx(alice, 1));
+        assertTrue(sponsoredTx(t).approved);
+        assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_USED), "a voucher is single-use");
+    }
+
+    function test_R5_missingOrMalformed() public {
+        _voucherMode();
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.VOUCHER_MISSING));
+        SimTx memory t = _incrementTx(alice, 1);
+        t.payerData = new bytes(100); // too short to hold a voucher and a signature
+        assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_MISSING));
+        t.payerData = new bytes(400); // decodes, but as a voucher for address(0xff) with no signature
+        t.payerData[31] = 0xff;
+        assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_INVALID));
+        t.payerData = abi.encodePacked(new bytes(320), hex"ffffffff"); // the bytes offset points nowhere
+        t.payerData[319] = 0xff;
+        assertTrue(_reason(t) != Reason.OK, "garbage is never approved");
+    }
+
+    function test_R5_boundToSender_target_data_andCaps() public {
+        _voucherMode();
+        SimTx memory t = _withVoucher(_incrementTx(alice, 1));
+
+        SimTx memory other = t;
+        other.sender = carol;
+        assertEq(uint8(_reason(other)), uint8(Reason.VOUCHER_INVALID), "voucher is bound to alice (checked before budget)");
+        _assign(carol, BUCKET_B);
+        assertEq(uint8(_reason(other)), uint8(Reason.VOUCHER_INVALID), "still refused once carol has a bucket");
+
+        SimTx memory changedData = t;
+        changedData.data = abi.encodeCall(GaslessCounter.increment, (2));
+        assertEq(uint8(_reason(changedData)), uint8(Reason.VOUCHER_INVALID), "voucher is bound to the calldata");
+
+        SimTx memory moreGas = t;
+        moreGas.gasLimit = TX_GAS + 1;
+        assertEq(uint8(_reason(moreGas)), uint8(Reason.VOUCHER_INVALID), "voucher caps the gas limit");
+    }
+
+    function test_R5_expired() public {
+        _voucherMode();
+        SimTx memory t = _withVoucher(_incrementTx(alice, 1));
+        vm.warp(block.timestamp + 2 hours);
+        assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_EXPIRED));
+    }
+
+    function test_R5_wrongSigner() public {
+        _voucherMode();
+        SimTx memory t = _withVoucher(_incrementTx(alice, 1));
+        vm.prank(owner);
+        sponsor.setVoucherSigner(makeAddr("anotherSigner"));
+        assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_INVALID));
+    }
+
+    function test_R5_revokedBeforeUse() public {
+        _voucherMode();
+        SimTx memory t = _withVoucher(_incrementTx(alice, 1));
+        vm.prank(signer);
+        sponsor.revokeVoucher(voucherNonce);
+        assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_USED));
+        vm.prank(carol);
+        vm.expectRevert(GasketSponsor.NotOwner.selector);
+        sponsor.revokeVoucher(123);
+    }
+
+    function test_R5_wildcardDataHash_allowsAnyArgs() public {
+        _voucherMode();
+        SimTx memory t = _incrementTx(alice, 7);
+        Voucher memory v = Voucher(alice, address(counter), GaslessCounter.increment.selector, bytes32(0), uint64(TX_GAS), uint128(TX_FEE), uint64(block.timestamp + 1 hours), 42);
+        (uint8 vv, bytes32 r, bytes32 s) = vm.sign(signerKey, sponsor.voucherDigest(v));
+        t.payerData = abi.encode(v, abi.encodePacked(r, s, vv));
+        assertEq(uint8(_reason(t)), uint8(Reason.OK));
+    }
+
+    function test_R5_eip1271ContractSigner() public {
+        _voucherMode();
+        Mock1271Wallet wallet = new Mock1271Wallet(signer);
+        vm.prank(owner);
+        sponsor.setVoucherSigner(address(wallet));
+        SimTx memory t = _withVoucher(_incrementTx(alice, 1)); // signed by the wallet's key
+        assertEq(uint8(_reason(t)), uint8(Reason.OK));
+        assertTrue(sponsoredTx(t).approved);
+    }
+
+    // ---- R6 Merkle allowlist -------------------------------------------------------------------
+
+    function _leaf(address a) internal pure returns (bytes32) {
+        return keccak256(bytes.concat(keccak256(abi.encode(a))));
+    }
+
+    function test_R6_merkle_validAndInvalid() public {
+        // Two-leaf tree: root = hash of the sorted pair.
+        bytes32 la = _leaf(alice);
+        bytes32 lb = _leaf(bob);
+        bytes32 root = la < lb ? keccak256(abi.encode(la, lb)) : keccak256(abi.encode(lb, la));
+        vm.prank(owner);
+        sponsor.setAccessMode(AccessMode.MERKLE, root);
+
+        bytes32[] memory proofA = new bytes32[](1);
+        proofA[0] = lb;
+        SimTx memory t = _incrementTx(alice, 1);
+        t.payerData = abi.encode(proofA);
+        assertEq(uint8(_reason(t)), uint8(Reason.OK));
+
+        SimTx memory c = _incrementTx(carol, 1);
+        c.payerData = abi.encode(proofA);
+        assertEq(uint8(_reason(c)), uint8(Reason.NOT_ON_ALLOWLIST), "carol is not in the tree");
+
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.NOT_ON_ALLOWLIST), "no proof");
+    }
+
+    // ---- R7 revert strikes ---------------------------------------------------------------------
+
+    function _strikeConfig() internal {
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.maxStrikes = 2;
+        c.strikeCooldown = 1 hours;
+        _setConfig(c);
+    }
+
+    function test_R7_successfulCallsNeverStrike() public {
+        _strikeConfig();
+        for (uint256 i; i < 5; ++i) {
+            assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        }
+        (,,,, uint8 strikes, bool pending) = sponsor.accounts(alice);
+        assertEq(strikes, 0);
+        assertFalse(pending, "the target acknowledged the last call");
+    }
+
+    function test_R7_repeatedReverts_strikeOut_thenCoolOff() public {
+        _strikeConfig();
+        assertTrue(sponsoredTx(_incrementTx(alice, 0)).approved); // reverts: pending stays set
+        assertTrue(sponsoredTx(_incrementTx(alice, 0)).approved); // strike 1, reverts again
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.STRIKED_OUT), "strike 2 reached");
+        assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.OK), "only alice is affected");
+        vm.warp(block.timestamp + 1 hours);
+        SimResult memory r = sponsoredTx(_incrementTx(alice, 1));
+        assertTrue(r.approved && r.success, "after the cool-off, alice is served again");
+        (,,,, uint8 strikes,) = sponsor.accounts(alice);
+        assertEq(strikes, 0, "strikes reset after the cool-off");
+    }
+
+    function test_R7_targetWithoutAck_neverPends() public {
+        _strikeConfig();
+        vm.prank(owner);
+        sponsor.setAckTarget(address(counter), false);
+        sponsoredTx(_incrementTx(alice, 0));
+        sponsoredTx(_incrementTx(alice, 0));
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.OK), "R7 needs a GasketAware target");
+    }
+
+    function test_R7_directWillPay_onlyHurtsTheCaller() public {
+        _strikeConfig();
+        directWillPay(_incrementTx(alice, 1)); // approves, sets pending, target never runs
+        directWillPay(_incrementTx(alice, 1)); // strike 1
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.STRIKED_OUT), "self-inflicted");
+        assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.OK), "nobody else is affected");
+        assertEq(simRegistry.lockedBalanceOf(address(sponsor)), 1 ether, "the sponsor paid nothing");
+    }
+
+    function test_R7_onlyAckTargetsCanAck() public {
+        vm.prank(carol);
+        vm.expectRevert(GasketSponsor.NotAckTarget.selector);
+        sponsor.ack(alice);
+    }
+
+    // ---- R8 circuit breaker --------------------------------------------------------------------
+
+    function test_R8_globalCapPerPeriod() public {
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.globalCapPerPeriod = uint128(COST * 3);
+        _setConfig(c);
+        assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
+        assertTrue(sponsoredTx(_incrementTx(bob, 1)).approved);
+        assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.GLOBAL_CAP));
+        vm.warp(block.timestamp + 1 days);
+        assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.OK));
+    }
+
+    function test_R8_lockedBalanceFloor() public {
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.minLockedBalance = uint128(1 ether); // the whole balance is the floor
+        _setConfig(c);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.LOW_BALANCE));
+        sponsor.fund{value: 1 ether}();
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.OK), "topped up");
+    }
+
+    // ---- R9 owner controls ---------------------------------------------------------------------
+
+    function test_R9_pause() public {
+        vm.prank(owner);
+        sponsor.setPaused(true);
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.PAUSED));
+    }
+
+    function test_R9_twoStepOwnership() public {
+        vm.prank(owner);
+        sponsor.transferOwnership(bob);
+        assertEq(sponsor.owner(), owner, "not transferred until accepted");
+        vm.prank(carol);
+        vm.expectRevert(GasketSponsor.NotPendingOwner.selector);
+        sponsor.acceptOwnership();
+        vm.prank(bob);
+        sponsor.acceptOwnership();
+        assertEq(sponsor.owner(), bob);
+    }
+
+    function test_R9_adminFunctionsAreOwnerOnly() public {
+        vm.startPrank(carol);
+        vm.expectRevert(GasketSponsor.NotOwner.selector);
+        sponsor.setPaused(true);
+        vm.expectRevert(GasketSponsor.NotOwner.selector);
+        sponsor.setCallRule(address(counter), bytes4(0), true, true, 0);
+        vm.expectRevert(GasketSponsor.NotOwner.selector);
+        sponsor.setConfig(_defaultConfig());
+        vm.expectRevert(GasketSponsor.NotOwner.selector);
+        sponsor.setVoucherSigner(carol);
+        vm.expectRevert(GasketSponsor.NotOwner.selector);
+        sponsor.requestWithdraw(1);
+        vm.stopPrank();
+    }
+
+    function test_R9_badConfigRejected() public {
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.periodSeconds = 0;
+        vm.prank(owner);
+        vm.expectRevert(GasketSponsor.BadConfig.selector);
+        sponsor.setConfig(c);
+    }
+
+    // ---- funding -------------------------------------------------------------------------------
+
+    function test_fund_withdraw_claim() public {
+        assertEq(sponsor.lockedBalance(), 1 ether);
+        vm.prank(owner);
+        sponsor.requestWithdraw(0.4 ether);
+        assertEq(sponsor.lockedBalance(), 0.6 ether);
+        address payable dest = payable(makeAddr("dest"));
+        vm.prank(owner);
+        sponsor.claimWithdraw(dest);
+        assertEq(dest.balance, 0.4 ether);
+    }
+
+    // ---- fuzz ----------------------------------------------------------------------------------
+
+    /// Whatever gas limit and fee a sender picks, an approval never reserves more than the caps allow.
+    function testFuzz_approvalNeverExceedsCaps(uint256 gasLimit, uint256 fee) public {
+        gasLimit = bound(gasLimit, 0, uint256(GAS_CAP) * 4);
+        fee = bound(fee, 0, uint256(FEE_CAP) * 4);
+        SimTx memory t = _incrementTx(alice, 1);
+        t.gasLimit = gasLimit;
+        t.maxFeePerGas = fee;
+        (bool ok,, uint256 reserved) = sponsor.previewWillPay(buildContext(t));
+        if (ok) {
+            assertLe(gasLimit, GAS_CAP);
+            assertLe(fee, FEE_CAP);
+            assertLe(reserved, BUDGET);
+        }
+    }
+}
