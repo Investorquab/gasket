@@ -101,7 +101,8 @@ function revertText(e: unknown): string {
   if (e instanceof BaseError) {
     const r = e.walk((x) => x instanceof ContractFunctionRevertedError);
     if (r instanceof ContractFunctionRevertedError) return r.reason ?? r.shortMessage;
-    return e.shortMessage;
+    // Pharos node errors ("errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL") are only in `details`.
+    return /errmsg/.test(e.details ?? "") ? e.details : e.shortMessage;
   }
   return String(e);
 }

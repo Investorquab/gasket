@@ -257,7 +257,7 @@ export type Outcome =
  * version counted as a sponsor refusal.
  */
 const NOT_A_SPONSOR_DECISION =
-  /GASPRICE|gas price|underpriced|nonce|insufficient|intrinsic|not a valid request|invalid (params|request|argument)|exceeds block gas|rate limit|too many requests|timeout|timed out|fetch failed|ECONN/i;
+  /GASPRICE|WATER_LEVEL|gas price|underpriced|nonce|insufficient|intrinsic|not a valid request|invalid (params|request|argument)|exceeds block gas|rate limit|too many requests|timeout|timed out|fetch failed|ECONN/i;
 
 export function outcomeOf(res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution" | "error">): Outcome {
   if (!res.broadcast) return "not-sent";

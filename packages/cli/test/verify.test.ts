@@ -72,6 +72,7 @@ describe("outcomes", () => {
   it("never counts a fee, nonce, funds or format error as a sponsor refusal", () => {
     for (const error of [
       "errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH",
+      "errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL",
       "JSON is not a valid request object.",
       "nonce too low",
       "insufficient funds for gas * price + value",
