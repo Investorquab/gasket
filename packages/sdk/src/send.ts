@@ -27,6 +27,10 @@ export interface SendResult {
   preflight: PreflightResult;
   signed?: Signed0x53;
   broadcast: boolean;
+  /** Set once the node accepted the transaction, even if waiting for the receipt then failed. */
+  hash?: Hex;
+  /** True when eth_sendRawTransaction itself was refused (the node rejected the transaction). */
+  rejectedByNode?: boolean;
   attribution?: Attribution;
   error?: string;
 }
@@ -49,11 +53,16 @@ export async function sendSponsored(client: PublicClient, account: LocalAccount,
   });
   if (input.dryRun) return { preflight: pf, signed, broadcast: false };
 
+  let hash: Hex;
   try {
-    const hash = (await client.request({ method: "eth_sendRawTransaction", params: [signed.raw] })) as Hex;
-    await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
-    return { preflight: pf, signed, broadcast: true, attribution: await attribute(client, hash) };
+    hash = (await client.request({ method: "eth_sendRawTransaction", params: [signed.raw] })) as Hex;
   } catch (e) {
-    return { preflight: pf, signed, broadcast: true, error: e instanceof Error ? e.message : String(e) };
+    return { preflight: pf, signed, broadcast: true, rejectedByNode: true, error: e instanceof Error ? e.message : String(e) };
+  }
+  try {
+    await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+    return { preflight: pf, signed, broadcast: true, hash, attribution: await attribute(client, hash) };
+  } catch (e) {
+    return { preflight: pf, signed, broadcast: true, hash, error: e instanceof Error ? e.message : String(e) };
   }
 }
