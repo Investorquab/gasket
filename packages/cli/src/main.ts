@@ -17,6 +17,7 @@ import {
   voucherCmd,
 } from "./commands.js";
 import { verify } from "./verify.js";
+import { evidence } from "./evidence.js";
 
 const HELP = `gasket: leak-proof gas sponsorship for Pharos
 
@@ -38,6 +39,8 @@ Usage: gasket <command> [args] [--flags]
                                         quota), then B's clean control. Dry run predicts every step for free;
                                         --broadcast sends them on your own sponsor and writes reports/run-*/;
                                         --control also sends the official TargetedSponsor control, last
+  evidence [run-<id>] [--force]         secret-scan a reviewed run and write evidence/run-*/ with
+                                        SUBMISSION_PROOF.md (default: the latest run in reports/)
 
 Keys are read from .env only (DEPLOYER_PRIVATE_KEY, PRIVATE_KEY_A/B/C, VOUCHER_SIGNER_PRIVATE_KEY).
 Account B is for clean control transactions: --force is refused for B.
@@ -86,6 +89,8 @@ async function main() {
       return attributeCmd(ctx, positional[0], flags);
     case "verify":
       return verify(ctx, flags);
+    case "evidence":
+      return evidence(ctx, positional[0], flags);
     default:
       console.log(HELP);
       process.exitCode = 1;
