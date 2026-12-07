@@ -1,0 +1,27 @@
+{
+  "name": "@gasket/cli",
+  "version": "0.1.0",
+  "description": "gasket: deploy, fund, inspect and prove a Gasket sponsor on Pharos.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "gasket": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "gasket": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@gasket/sdk": "workspace:*",
+    "dotenv": "^16.6.1",
+    "viem": "^2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

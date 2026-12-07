@@ -1,0 +1,169 @@
+/**
+ * Shared CLI context: the config file, keys from the environment, and viem clients.
+ *
+ * Keys come only from environment variables (a local, git-ignored .env file is loaded). They are never
+ * printed and never accepted on the command line. Accounts in the config are referenced by role
+ * ("$A", "$B", "$C", "$DEPLOYER", "$SIGNER"), resolved to addresses from the matching keys.
+ */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { config as loadDotenv } from "dotenv";
+import {
+  type Address,
+  type Chain,
+  type Hex,
+  type PublicClient,
+  type WalletClient,
+  createPublicClient,
+  createWalletClient,
+  defineChain,
+  getAddress,
+  http,
+  isAddress,
+} from "viem";
+import { type LocalAccount, privateKeyToAccount } from "viem/accounts";
+import { ATLANTIC } from "@gasket/sdk";
+
+export const ROLE_KEYS = {
+  DEPLOYER: "DEPLOYER_PRIVATE_KEY",
+  A: "PRIVATE_KEY_A",
+  B: "PRIVATE_KEY_B",
+  C: "PRIVATE_KEY_C",
+  SIGNER: "VOUCHER_SIGNER_PRIVATE_KEY",
+} as const;
+export type Role = keyof typeof ROLE_KEYS;
+
+export interface CallRuleConfig {
+  /** An address, or "counter" for the GaslessCounter deployed alongside. */
+  target: string;
+  /** Function signature, e.g. "increment(uint256)". */
+  signature: string;
+  allowValue?: boolean;
+  maxGasLimit?: number;
+}
+
+export interface BucketConfig {
+  id: number;
+  /** Budget per period, in PHRS (decimal string). */
+  budgetPhrs: string;
+  /** Addresses or roles ("$A"). */
+  accounts: string[];
+}
+
+export interface GasketConfig {
+  rpc: string;
+  chainId: number;
+  registry: Address;
+  sponsor?: Address;
+  counter?: Address;
+  deployCounter: boolean;
+  policy: {
+    periodSeconds: number;
+    maxGasLimit: number;
+    maxFeePerGasGwei: string;
+    maxCallsPerWindow: number;
+    windowSeconds: number;
+    cooldownSeconds: number;
+    maxStrikes: number;
+    strikeCooldown: number;
+    globalCapPerPeriodPhrs: string;
+    minLockedBalancePhrs: string;
+  };
+  callRules: CallRuleConfig[];
+  buckets: BucketConfig[];
+  defaultBucket: number;
+  accessMode: "OPEN" | "VOUCHER" | "MERKLE";
+  merkleRoot?: Hex;
+  ackTargets: string[];
+}
+
+export const DEFAULT_CONFIG: GasketConfig = {
+  rpc: ATLANTIC.rpc,
+  chainId: ATLANTIC.chainId,
+  registry: ATLANTIC.sponsorRegistry,
+  deployCounter: true,
+  policy: {
+    periodSeconds: 86_400,
+    maxGasLimit: 200_000,
+    maxFeePerGasGwei: "2",
+    maxCallsPerWindow: 0,
+    windowSeconds: 0,
+    cooldownSeconds: 0,
+    maxStrikes: 3,
+    strikeCooldown: 3_600,
+    globalCapPerPeriodPhrs: "0",
+    minLockedBalancePhrs: "0",
+  },
+  callRules: [{ target: "counter", signature: "increment(uint256)" }],
+  buckets: [
+    { id: 1, budgetPhrs: "0.002", accounts: ["$A"] },
+    { id: 2, budgetPhrs: "0.002", accounts: ["$B"] },
+  ],
+  defaultBucket: 0,
+  accessMode: "OPEN",
+  ackTargets: ["counter"],
+};
+
+export const CONFIG_FILE = "gasket.config.json";
+
+export class Ctx {
+  readonly root: string;
+  readonly configPath: string;
+  cfg: GasketConfig;
+  readonly chain: Chain;
+  readonly pub: PublicClient;
+
+  constructor(cwd = process.cwd()) {
+    this.root = cwd;
+    loadDotenv({ path: resolve(cwd, ".env"), quiet: true } as never);
+    this.configPath = resolve(cwd, CONFIG_FILE);
+    this.cfg = existsSync(this.configPath)
+      ? { ...DEFAULT_CONFIG, ...(JSON.parse(readFileSync(this.configPath, "utf8")) as Partial<GasketConfig>) }
+      : DEFAULT_CONFIG;
+    const rpc = process.env.PHAROS_RPC_URL || this.cfg.rpc;
+    this.chain = defineChain({
+      id: this.cfg.chainId,
+      name: `chain-${this.cfg.chainId}`,
+      nativeCurrency: { name: "PHRS", symbol: "PHRS", decimals: 18 },
+      rpcUrls: { default: { http: [rpc] } },
+    });
+    this.pub = createPublicClient({ chain: this.chain, transport: http(rpc) }) as PublicClient;
+  }
+
+  saveConfig() {
+    writeFileSync(this.configPath, `${JSON.stringify(this.cfg, null, 2)}\n`);
+  }
+
+  /** The account for a role, from its environment key. Throws a clear message if the key is missing. */
+  account(role: Role): LocalAccount {
+    const name = ROLE_KEYS[role];
+    const key = process.env[name];
+    if (!key) throw new Error(`${name} is not set. Add it to .env (never on the command line).`);
+    return privateKeyToAccount((key.startsWith("0x") ? key : `0x${key}`) as Hex);
+  }
+
+  hasRole(role: Role): boolean {
+    return Boolean(process.env[ROLE_KEYS[role]]);
+  }
+
+  wallet(role: Role): WalletClient {
+    return createWalletClient({ chain: this.chain, transport: http(this.pub.transport.url as string), account: this.account(role) });
+  }
+
+  /** Resolve "$A", "counter", "sponsor" or a literal address. */
+  resolve(ref: string): Address {
+    if (ref.startsWith("$")) return this.account(ref.slice(1).toUpperCase() as Role).address;
+    if (ref === "counter") {
+      if (!this.cfg.counter) throw new Error("no counter address in gasket.config.json (deploy first)");
+      return this.cfg.counter;
+    }
+    if (ref === "sponsor") return this.sponsor();
+    if (!isAddress(ref)) throw new Error(`not an address or role: ${ref}`);
+    return getAddress(ref);
+  }
+
+  sponsor(): Address {
+    if (!this.cfg.sponsor) throw new Error("no sponsor address in gasket.config.json (run `gasket deploy --broadcast` first)");
+    return this.cfg.sponsor;
+  }
+}

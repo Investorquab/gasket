@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+/**
+ * gasket: deploy, fund, inspect and prove a Gasket sponsor on Pharos.
+ * Every command that sends a transaction is a dry run unless --broadcast is given.
+ */
+import { Ctx } from "./context.js";
+import {
+  type Flags,
+  attributeCmd,
+  checkAccount,
+  deploy,
+  fund,
+  init,
+  preflightCmd,
+  sendCmd,
+  status,
+  voucherCmd,
+} from "./commands.js";
+
+const HELP = `gasket: leak-proof gas sponsorship for Pharos
+
+Usage: gasket <command> [args] [--flags]
+
+  init                                  write gasket.config.json and .env.example
+  deploy [--broadcast]                  deploy GasketSponsor (+ GaslessCounter) from the config
+  fund <PHRS> [--broadcast]             lock PHRS for the sponsor in the SponsorRegistry
+  status [--json]                       sponsor state: caps, buckets, locked balance
+  check-account <addr|$A|$B|$C>         an account's bucket, remaining budget and strikes
+  preflight [args] [--from $A] [--to counter] [--sig "increment(uint256)"] [--voucher] [--payer <addr>]
+                                        free checks before signing: target, gas, approval, budget
+  send [args] [same flags] [--broadcast] [--force]
+                                        preflight, sign a 0x53 locally, broadcast, attribute the fee
+  voucher issue [args] [--for $A] [--to counter] [--sig ...]
+                                        sign a voucher bound to one call (needs VOUCHER_SIGNER_PRIVATE_KEY)
+  attribute <txHash> [--json]           who paid: type, receipt, sender balances, sponsor events
+
+Keys are read from .env only (DEPLOYER_PRIVATE_KEY, PRIVATE_KEY_A/B/C, VOUCHER_SIGNER_PRIVATE_KEY).
+Account B is for clean control transactions: --force is refused for B.
+`;
+
+export function parseArgs(argv: string[]): { cmd: string; positional: string[]; flags: Flags } {
+  const [cmd = "help", ...rest] = argv;
+  const positional: string[] = [];
+  const flags: Flags = {};
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a.startsWith("--")) {
+      const key = a.slice(2);
+      const next = rest[i + 1];
+      if (next !== undefined && !next.startsWith("--") && !["broadcast", "force", "json", "voucher"].includes(key)) {
+        flags[key] = next;
+        i++;
+      } else flags[key] = true;
+    } else positional.push(a);
+  }
+  return { cmd, positional, flags };
+}
+
+async function main() {
+  const { cmd, positional, flags } = parseArgs(process.argv.slice(2));
+  if (cmd === "help" || flags.help) return console.log(HELP);
+  const ctx = new Ctx();
+  switch (cmd) {
+    case "init":
+      return init(ctx);
+    case "deploy":
+      return deploy(ctx, flags);
+    case "fund":
+      return fund(ctx, positional[0], flags);
+    case "status":
+      return status(ctx, flags);
+    case "check-account":
+      return checkAccount(ctx, positional[0]);
+    case "preflight":
+      return preflightCmd(ctx, flags, positional);
+    case "send":
+      return sendCmd(ctx, flags, positional);
+    case "voucher":
+      return voucherCmd(ctx, flags, positional[0] === "issue" ? positional.slice(1) : positional);
+    case "attribute":
+      return attributeCmd(ctx, positional[0], flags);
+    default:
+      console.log(HELP);
+      process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && /main\.(ts|js)$/.test(process.argv[1])) {
+  main().catch((e) => {
+    console.error(`error: ${e instanceof Error ? e.message : String(e)}`);
+    process.exitCode = 1;
+  });
+}
