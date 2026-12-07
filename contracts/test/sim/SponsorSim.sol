@@ -10,6 +10,9 @@ import {MockSponsorRegistry} from "./MockSponsorRegistry.sol";
 ///         budget safety. Inherit it in a Foundry test, deploy your sponsor against `simRegistry`, and call
 ///         `sponsoredTx`. Nothing here touches a live network or costs quota.
 ///
+///   0. The node refuses the transaction outright if maxFeePerGas is above the payer's gas price cap in the
+///      registry (TX_SPONSOR_GASPRICE_TOO_HIGH on Atlantic). Assumption: this check runs before willPay, so
+///      willPay never sees the request (the live error came back even for requests willPay would refuse).
 ///   1. willPay is called AS THE SENDER (msg.sender == ctx.sender), as on Atlantic.
 ///   2. If willPay returns false (or reverts), the target never runs and the sponsor pays nothing.
 ///      On Atlantic an included rejection may charge the SENDER; `rejectedSenderFee` models that.
@@ -34,6 +37,7 @@ abstract contract SponsorSim is Test {
     }
 
     struct SimResult {
+        bool nodeRejected; //  refused by the node before willPay (gas price above the payer's cap)
         bool approved; //      willPay said yes
         bool willPayReverted;
         bool success; //       the target call succeeded (only meaningful if approved)
@@ -73,6 +77,13 @@ abstract contract SponsorSim is Test {
 
     /// @notice Run one sponsored transaction through the simulated protocol.
     function sponsoredTx(SimTx memory t) public returns (SimResult memory r) {
+        // 0. Node check: the payer's gas price cap.
+        if (t.maxFeePerGas > simRegistry.maxGasPriceOf(t.payer)) {
+            r.nodeRejected = true;
+            emit SimRejected(t.sender, t.payer, false);
+            return r;
+        }
+
         PaymentContext memory ctx = buildContext(t);
         simNonce++;
 

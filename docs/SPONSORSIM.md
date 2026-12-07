@@ -32,3 +32,7 @@ See `contracts/test/GasketBoundary.t.sol` for a complete example (Gasket in open
 ## Calibration (to do)
 
 After the live run, compare SponsorSim's predictions (approved or refused, reason, reservation) with the live receipts and publish the match rate in `evidence/`. See `docs/STATUS.md`.
+
+## Node check: the payer's gas price cap (added 2026-12-08)
+
+`sponsoredTx` first compares `maxFeePerGas` with `simRegistry.maxGasPriceOf(payer)`. Above it, the transaction is refused before `willPay` runs (`SimResult.nodeRejected`), as Atlantic does with `TX_SPONSOR_GASPRICE_TOO_HIGH`. That the check runs before `willPay` is an assumption from the live error ordering (see `docs/research/RESEARCH.md`). A sponsor must set its cap with `registry.setMaxGasPrice`; `GasketSponsor` keeps it equal to `config.maxFeePerGas`.

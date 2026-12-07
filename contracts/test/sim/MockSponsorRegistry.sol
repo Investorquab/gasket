@@ -8,6 +8,8 @@ import {ISponsorRegistry} from "../../src/interfaces/ISponsor.sol";
 contract MockSponsorRegistry is ISponsorRegistry {
     mapping(address => uint256) public override lockedBalanceOf;
     mapping(address => uint256) public pendingWithdrawal;
+    /// @dev Per-sponsor gas price cap, set by the sponsor itself; 0 until set, as on Atlantic.
+    mapping(address => uint256) public override maxGasPriceOf;
     address public immutable settler;
 
     event Locked(address indexed sponsor, uint256 amount);
@@ -31,6 +33,10 @@ contract MockSponsorRegistry is ISponsorRegistry {
         if (lockedBalanceOf[sponsor] < fee) revert Insufficient();
         lockedBalanceOf[sponsor] -= fee;
         emit Settled(sponsor, fee);
+    }
+
+    function setMaxGasPrice(uint256 maxGasPrice) external override {
+        maxGasPriceOf[msg.sender] = maxGasPrice;
     }
 
     function withdraw(uint256 amount) external override {

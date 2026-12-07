@@ -413,6 +413,11 @@ contract GasketSponsor is ISponsor, EIP712 {
         return id != 0 ? id : defaultBucketId;
     }
 
+    /// @notice The gas price cap the registry holds for this sponsor (kept equal to `config.maxFeePerGas`).
+    function registryMaxGasPrice() external view returns (uint256) {
+        return registry.maxGasPriceOf(address(this));
+    }
+
     /// @notice This sponsor's balance locked in the SponsorRegistry.
     function lockedBalance() external view returns (uint256) {
         return registry.lockedBalanceOf(address(this));
@@ -426,10 +431,13 @@ contract GasketSponsor is ISponsor, EIP712 {
         _setConfig(cfg);
     }
 
+    /// @dev Also sets this sponsor's gas price cap in the registry to `maxFeePerGas`, so R2 and the node's
+    ///      check use one number. Without it the registry cap stays 0 and the node refuses every request.
     function _setConfig(Config memory cfg) internal {
         if (cfg.periodSeconds == 0 || cfg.maxGasLimit == 0 || cfg.maxFeePerGas == 0) revert BadConfig();
         if (cfg.maxCallsPerWindow != 0 && cfg.windowSeconds == 0) revert BadConfig();
         config = cfg;
+        registry.setMaxGasPrice(cfg.maxFeePerGas);
         emit ConfigSet(cfg);
     }
 

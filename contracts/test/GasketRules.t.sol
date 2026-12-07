@@ -502,4 +502,42 @@ contract GasketRulesTest is GasketFixture {
             assertLe(reserved, BUDGET);
         }
     }
+
+    // ---- registry gas price cap (the node's check, before willPay) ----
+
+    function test_registryCap_followsFeeCap_atDeployAndOnSetConfig() public {
+        assertEq(simRegistry.maxGasPriceOf(address(sponsor)), FEE_CAP);
+        assertEq(sponsor.registryMaxGasPrice(), FEE_CAP);
+        GasketSponsor.Config memory c = _defaultConfig();
+        c.maxFeePerGas = 5 gwei;
+        vm.prank(owner);
+        sponsor.setConfig(c);
+        assertEq(sponsor.registryMaxGasPrice(), 5 gwei);
+    }
+
+    function test_registryCap_nodeRefusesAbovePayerCap_beforeWillPay() public {
+        SimTx memory t = _incrementTx(alice, 1);
+        t.maxFeePerGas = FEE_CAP + 1;
+        uint256 remainingBefore = sponsor.remainingBudget(alice);
+        uint256 lockedBefore = sponsor.lockedBalance();
+        vm.recordLogs();
+        SimResult memory r = sponsoredTx(t);
+        assertTrue(r.nodeRejected);
+        assertFalse(r.approved);
+        assertEq(r.sponsorFee, 0);
+        assertEq(sponsor.remainingBudget(alice), remainingBefore);
+        assertEq(sponsor.lockedBalance(), lockedBefore);
+        assertEq(counter.countOf(alice), 0);
+        // willPay never ran, so the sponsor emitted nothing (only the simulator's own SimRejected).
+        assertEq(vm.getRecordedLogs().length, 1);
+    }
+
+    function test_registryCap_zeroCapRefusesEverything() public {
+        // A sponsor that never set its cap (the bug the first Atlantic rehearsal hit) sponsors nothing.
+        vm.prank(address(sponsor));
+        simRegistry.setMaxGasPrice(0);
+        SimResult memory r = sponsoredTx(_incrementTx(alice, 1));
+        assertTrue(r.nodeRejected);
+        assertEq(counter.countOf(alice), 0);
+    }
 }

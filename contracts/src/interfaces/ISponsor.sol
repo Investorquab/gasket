@@ -42,4 +42,9 @@ interface ISponsorRegistry {
     function lockedBalanceOf(address sponsor) external view returns (uint256);
     function withdraw(uint256 amount) external;
     function claim() external;
+    /// @notice Set the caller's (the sponsor's) gas price cap. The node refuses a 0x53 whose maxFeePerGas is
+    ///         above the payer's cap with TX_SPONSOR_GASPRICE_TOO_HIGH; a new sponsor's cap is 0.
+    ///         Verified on Atlantic 2026-12-08: see docs/research/RESEARCH.md.
+    function setMaxGasPrice(uint256 maxGasPrice) external;
+    function maxGasPriceOf(address sponsor) external view returns (uint256);
 }
