@@ -8,6 +8,7 @@ import {
   type Flags,
   attributeCmd,
   checkAccount,
+  configure,
   deploy,
   fund,
   init,
@@ -25,6 +26,7 @@ Usage: gasket <command> [args] [--flags]
 
   init                                  write gasket.config.json and .env.example
   deploy [--broadcast]                  deploy GasketSponsor (+ GaslessCounter) from the config
+  configure [--broadcast]               push the policy caps in gasket.config.json to the deployed sponsor
   fund <PHRS> [--broadcast]             lock PHRS for the sponsor in the SponsorRegistry
   status [--json]                       sponsor state: caps, buckets, locked balance
   check-account <addr|$A|$B|$C>         an account's bucket, remaining budget and strikes
@@ -73,6 +75,8 @@ async function main() {
       return init(ctx);
     case "deploy":
       return deploy(ctx, flags);
+    case "configure":
+      return configure(ctx, flags);
     case "fund":
       return fund(ctx, positional[0], flags);
     case "status":

@@ -93,9 +93,10 @@ export function init(ctx: Ctx) {
 
 // ---- deploy ----------------------------------------------------------------------------------------
 
-export async function deploy(ctx: Ctx, flags: Flags) {
+/** The on-chain Config struct, from the policy in gasket.config.json. */
+function policyOf(ctx: Ctx) {
   const p = ctx.cfg.policy;
-  const policy = {
+  return {
     periodSeconds: BigInt(p.periodSeconds),
     maxGasLimit: BigInt(p.maxGasLimit),
     maxFeePerGas: parseGwei(p.maxFeePerGasGwei),
@@ -107,6 +108,11 @@ export async function deploy(ctx: Ctx, flags: Flags) {
     globalCapPerPeriod: parseEther(p.globalCapPerPeriodPhrs),
     minLockedBalance: parseEther(p.minLockedBalancePhrs),
   };
+}
+
+export async function deploy(ctx: Ctx, flags: Flags) {
+  const p = ctx.cfg.policy;
+  const policy = policyOf(ctx);
   console.log("Plan:");
   console.log(`  GasketSponsor on chain ${ctx.cfg.chainId}, registry ${ctx.cfg.registry}`);
   console.log(`  caps: gas ${policy.maxGasLimit}, fee ${gwei(policy.maxFeePerGas)}, period ${p.periodSeconds}s, strikes ${p.maxStrikes}`);
@@ -179,6 +185,27 @@ export async function deploy(ctx: Ctx, flags: Flags) {
     `${json({ chainId: ctx.cfg.chainId, sponsor, counter: ctx.cfg.counter, registry: ctx.cfg.registry, owner, deployedAt: new Date().toISOString() })}\n`,
   );
   console.log(`\nDeployed. Sponsor ${sponsor}. Next: \`gasket fund <PHRS> --broadcast\`.`);
+}
+
+// ---- configure -------------------------------------------------------------------------------------
+
+/** Push the policy caps from gasket.config.json to a deployed sponsor (setConfig). Shows what changes first. */
+export async function configure(ctx: Ctx, flags: Flags) {
+  const sponsor = ctx.sponsor();
+  const want = policyOf(ctx);
+  const have = await ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "config" });
+  const keys = Object.keys(want) as (keyof typeof want)[];
+  const changes = keys.filter((k, i) => BigInt(want[k]) !== BigInt(have[i]!));
+  if (!changes.length) return console.log("The sponsor's caps already match gasket.config.json.");
+  console.log(`Change the caps of ${sponsor}:`);
+  for (const k of changes) console.log(`  ${k}: ${have[keys.indexOf(k)]} -> ${want[k]}`);
+  if (!flags.broadcast) return console.log("Dry run. Add --broadcast to send setConfig (owner only).");
+  const w = ctx.wallet("DEPLOYER");
+  const sp = artifact(ctx, "GasketSponsor.sol", "GasketSponsor");
+  const hash = await w.writeContract({ address: sponsor, abi: sp.abi, functionName: "setConfig" as never, args: [want] as never, account: w.account!, chain: ctx.chain });
+  const r = await ctx.pub.waitForTransactionReceipt({ hash });
+  if (r.status !== "success") throw new Error(`setConfig failed: ${txUrl(hash)}`);
+  console.log(`  ${txUrl(hash)}`);
 }
 
 // ---- fund ------------------------------------------------------------------------------------------

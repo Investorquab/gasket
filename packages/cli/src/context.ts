@@ -90,7 +90,9 @@ export const DEFAULT_CONFIG: GasketConfig = {
   deployCounter: true,
   policy: {
     periodSeconds: 86_400,
-    maxGasLimit: 200_000,
+    // On Atlantic, increment(1) with the payer estimates at about 178k gas (2026-12-08), 214k with the +20%
+    // buffer, so a 200k cap refused every honest call. 300k leaves room; R2 still blocks inflated limits.
+    maxGasLimit: 300_000,
     // Atlantic's eth_gasPrice was 10 gwei on 2026-12-08, and the SDK sends maxFeePerGas = eth_gasPrice.
     // The cap leaves room for a price rise; the reservation still stays small (200k gas x 20 gwei = 0.004 PHRS).
     maxFeePerGasGwei: "20",
