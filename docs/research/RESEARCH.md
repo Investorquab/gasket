@@ -105,3 +105,5 @@ Both sponsors share one owner, `0x014d…f4d5`. The selectors were recovered fro
 | Multiple submissions per person | Not stated in the rules. Ask in Discord. | |
 
 Other facts: `0x53` carries **one** call (to, value, data), though `PaymentContext.calls` is an array. The sponsor event topic `0x7aeb3a6f…` is emitted on each approval. `getLogs` is capped at 1,000 blocks. `debug_traceTransaction` is not available on the public RPC.
+
+**2026-12-08 check:** `eth_gasPrice` on the public RPC returned `0x2540be400` (10 gwei). Gasket's default fee cap was 2 gwei, which would have refused every call with `FEE_TOO_HIGH`, so the defaults are now a 20 gwei cap and 0.02 PHRS buckets. Re-read the gas price before each live run.

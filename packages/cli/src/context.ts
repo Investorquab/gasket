@@ -91,7 +91,9 @@ export const DEFAULT_CONFIG: GasketConfig = {
   policy: {
     periodSeconds: 86_400,
     maxGasLimit: 200_000,
-    maxFeePerGasGwei: "2",
+    // Atlantic's eth_gasPrice was 10 gwei on 2026-12-08, and the SDK sends maxFeePerGas = eth_gasPrice.
+    // The cap leaves room for a price rise; the reservation still stays small (200k gas x 20 gwei = 0.004 PHRS).
+    maxFeePerGasGwei: "20",
     maxCallsPerWindow: 0,
     windowSeconds: 0,
     cooldownSeconds: 0,
@@ -102,8 +104,9 @@ export const DEFAULT_CONFIG: GasketConfig = {
   },
   callRules: [{ target: "counter", signature: "increment(uint256)" }],
   buckets: [
-    { id: 1, budgetPhrs: "0.002", accounts: ["$A"] },
-    { id: 2, budgetPhrs: "0.002", accounts: ["$B"] },
+    // Enough for the verify run: about six approvals of up to 0.002 PHRS reserved each at 10 gwei.
+    { id: 1, budgetPhrs: "0.02", accounts: ["$A"] },
+    { id: 2, budgetPhrs: "0.02", accounts: ["$B"] },
   ],
   defaultBucket: 0,
   accessMode: "OPEN",
