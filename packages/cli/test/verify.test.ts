@@ -62,11 +62,26 @@ const attr = (over: Partial<Attribution>): Attribution => ({
 describe("outcomes", () => {
   it("classifies node rejections, sponsored success and revert, and sender-paid", () => {
     expect(outcomeOf({ broadcast: false })).toBe("not-sent");
-    expect(outcomeOf({ broadcast: true, rejectedByNode: true })).toBe("rejected-by-node");
+    expect(outcomeOf({ broadcast: true, rejectedByNode: true, error: "errcode: 170, errmsg: TX_SPONSOR_REFUSED" })).toBe("rejected-by-node");
     expect(outcomeOf({ broadcast: true, attribution: attr({}) })).toBe("sponsored-success");
     expect(outcomeOf({ broadcast: true, attribution: attr({ status: "reverted" }) })).toBe("sponsored-revert");
     expect(outcomeOf({ broadcast: true, attribution: attr({ paidBy: "sender" }) })).toBe("sender-paid");
     expect(outcomeOf({ broadcast: true })).toBe("unknown");
+  });
+
+  it("never counts a fee, nonce, funds or format error as a sponsor refusal", () => {
+    for (const error of [
+      "errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH",
+      "JSON is not a valid request object.",
+      "nonce too low",
+      "insufficient funds for gas * price + value",
+      "transaction underpriced",
+      "The request took too long to respond (timed out)",
+      undefined,
+    ]) {
+      expect(outcomeOf({ broadcast: true, rejectedByNode: true, error })).toBe("rpc-error");
+    }
+    expect(meets("refused", "rpc-error")).toBe(false);
   });
 
   it("accepts a refusal shown either way, and nothing else", () => {

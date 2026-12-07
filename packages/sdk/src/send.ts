@@ -3,7 +3,7 @@
  * Refuses to broadcast when preflight fails (unless `force`), because an approved call that reverts still
  * costs the sponsor.
  */
-import type { Address, Hex, PublicClient } from "viem";
+import { type Address, type Hex, type PublicClient, BaseError } from "viem";
 import type { LocalAccount } from "viem/accounts";
 import { type Attribution, attribute } from "./attribute.js";
 import { type PreflightResult, preflight } from "./preflight.js";
@@ -35,6 +35,15 @@ export interface SendResult {
   error?: string;
 }
 
+/**
+ * The node's own error text. viem maps JSON-RPC code -32600 to "JSON is not a valid request object" and keeps
+ * the node's message (for example "errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH") only in `details`.
+ */
+export function nodeMessage(e: unknown): string {
+  if (e instanceof BaseError) return e.details || e.shortMessage;
+  return e instanceof Error ? e.message : String(e);
+}
+
 export async function sendSponsored(client: PublicClient, account: LocalAccount, input: SendInput): Promise<SendResult> {
   const pf = await preflight(client, { ...input, sender: account.address });
   if (!pf.ok && !input.force) return { preflight: pf, broadcast: false, error: "preflight failed; not sending" };
@@ -57,7 +66,7 @@ export async function sendSponsored(client: PublicClient, account: LocalAccount,
   try {
     hash = (await client.request({ method: "eth_sendRawTransaction", params: [signed.raw] })) as Hex;
   } catch (e) {
-    return { preflight: pf, signed, broadcast: true, rejectedByNode: true, error: e instanceof Error ? e.message : String(e) };
+    return { preflight: pf, signed, broadcast: true, rejectedByNode: true, error: nodeMessage(e) };
   }
   try {
     await client.waitForTransactionReceipt({ hash, timeout: 120_000 });

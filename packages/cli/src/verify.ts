@@ -21,6 +21,7 @@ import {
   attribute,
   buildContext,
   gasketAbi,
+  nodeMessage,
   preflight,
   registryAbi,
   sendSponsored,
@@ -243,15 +244,24 @@ export function buildPlan(o: PlanOptions): Probe[] {
 
 export type Outcome =
   | "not-sent"
+  | "rpc-error" //  the node refused for a reason that is not the sponsor's decision (fee, nonce, funds, format)
   | "rejected-by-node"
   | "sponsored-success"
   | "sponsored-revert"
   | "sender-paid"
   | "unknown";
 
-export function outcomeOf(res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution">): Outcome {
+/**
+ * Node errors that say nothing about the sponsor's decision. A refusal must never be "proven" by one of these:
+ * the first live rehearsal (2026-12-08) failed every send with TX_SPONSOR_GASPRICE_TOO_HIGH, which an earlier
+ * version counted as a sponsor refusal.
+ */
+const NOT_A_SPONSOR_DECISION =
+  /GASPRICE|gas price|underpriced|nonce|insufficient|intrinsic|not a valid request|invalid (params|request|argument)|exceeds block gas|rate limit|too many requests|timeout|timed out|fetch failed|ECONN/i;
+
+export function outcomeOf(res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution" | "error">): Outcome {
   if (!res.broadcast) return "not-sent";
-  if (res.rejectedByNode) return "rejected-by-node";
+  if (res.rejectedByNode) return NOT_A_SPONSOR_DECISION.test(res.error ?? "") || !res.error ? "rpc-error" : "rejected-by-node";
   const a = res.attribution;
   if (!a) return "unknown";
   if (a.paidBy === "sponsor") return a.status === "success" ? "sponsored-success" : "sponsored-revert";
@@ -469,7 +479,7 @@ async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepReco
       await ctx.pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
       res = { broadcast: true, hash, attribution: await attribute(ctx.pub, hash) };
     } catch (e) {
-      res = { broadcast: true, rejectedByNode: true, error: e instanceof Error ? e.message : String(e) };
+      res = { broadcast: true, rejectedByNode: true, error: nodeMessage(e) };
     }
   } else {
     res = await sendSponsored(ctx.pub, account, { to, data, value: p.value, payer, payerData, gasLimit, force: mayForce });

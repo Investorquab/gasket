@@ -130,7 +130,10 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   }
 
   // 3. fees and gas
-  const maxFeePerGas = input.maxFeePerGas ?? (await client.getGasPrice());
+  // Sponsored txs on Atlantic pay the base fee (1 gwei), while eth_gasPrice suggests 10 gwei. The node refuses a
+  // 0x53 priced above its sponsor cap (TX_SPONSOR_GASPRICE_TOO_HIGH, seen 2026-12-08), and real sponsored txs
+  // use maxFeePerGas = base fee, so that is the default. eth_gasPrice is only the fallback.
+  const maxFeePerGas = input.maxFeePerGas ?? (await client.getBlock()).baseFeePerGas ?? (await client.getGasPrice());
   const maxPriorityFeePerGas = input.maxPriorityFeePerGas ?? 0n;
   let gasLimit = input.gasLimit ?? 0n;
   let estimatedGas: bigint | undefined;
