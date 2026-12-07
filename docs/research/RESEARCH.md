@@ -1,0 +1,107 @@
+# Research log: Build Gasless on Pharos, Developer Challenge
+
+Read on 2026-12-07. Mode: quick (a single 10-day technical bounty). Event type: **A, platform event** (Pharos native sponsorship is required). Builder: solo, AI-assisted, Nigeria-based (assumed from earlier work).
+
+## Phase 0: frame
+
+| | |
+| --- | --- |
+| Source | https://daffy-helicona-72b.notion.site/Build-Gasless-on-Pharos-Developer-Challenge-42be6346f1e880538bc4d1da4389ca72 (read through Notion's public page API, dump in `challenge.md`) |
+| Dates | 07/12/26 to 17/12/26 (10 days). Days 1-2 warmup, 3-7 build, 8-9 cutoff + independent review, 10 results |
+| Time left | about 7 days of build time from today |
+| Network | Pharos Atlantic Testnet, chain 688689, gas token PHRS, baseline v18.0 |
+| Prize | 1,500 PROS shared by the best five: 500 / 400 / 300 / 200 / 100. Accepted work can be merged into `PharosNetwork/examples` with author credit |
+| Forms | registration https://forms.gle/7hU3vY5B9r3NMEKi7, submission https://forms.gle/MZh3wVj4VYKg8qb36 |
+
+Assumption: PROS has a market value, but I did not look it up. The bigger prize may be the merge into the official examples repo and Pharos's attention.
+
+## Phase 1: requirements matrix
+
+**Hard requirements (every track):**
+1. Pick one of three tracks and build something **reusable**.
+2. A **boundary-verification script**.
+3. **Confirmed on-chain receipts for at least two boundary cases** from A (identity and call isolation) and B (fee attribution and quota accounting). C (concurrency on the micro-pool) is an optional bonus.
+4. A **successful Account B control transaction**.
+5. **Independently reproducible**: reviewers rerun it with fresh accounts.
+6. The repo has source, a README, verification scripts with exact commands, initial account and quota snapshots, explorer tx hashes and a short **fee-attribution write-up** using balances, receipts and settlement records. "Shared vault balance changes alone are not sufficient."
+7. No keys, seed phrases or credentials in the repo.
+
+**Scored criteria:** practical engineering value (useful and reusable), boundary verification (clear on-chain evidence), reproducibility.
+
+**No credit:** transaction farming, extra wallets, an unchanged starter example. "Using your own legitimate quota or confirming documented revert deductions does not constitute a vulnerability."
+
+**Hidden rubric:** reviewers reproduce with **fresh accounts**, so anything tied to the builder's own accounts or a private server fails. Quotas are **fixed for the round, with no top-ups or resets**, so wasted probes cannot be undone.
+
+**Organiser's own words about gaps** (starter kit, `QuotaGuardSponsorTemplate.sol`): "Verify an off-chain EIP-712 signed voucher or Merkle proof inside `ctx.payerData`", "circuit-breaker / dynamic per-epoch global budget caps tied to `lockedBalance()`", "Restrict who can invoke `willPay` so self-paid 0x02 external callers cannot mutate quota state". Agent loop: "TODO: broadcast, poll receipt, and add quota-exhausted fallback UX".
+
+## Phase 2: surface map (verified)
+
+Protocol (starter kit README and `ISponsor.sol`):
+- Type **`0x53`** sponsored transaction. The sender must be **activated** first (nonce > 0). `msg.sender` is preserved.
+- `willPay(PaymentContext)`, selector **`0x1e0cf379`**. 8 fields: `chainId, sender, nonce, contextFlags, gasLimit, maxFeePerGas, Call[] calls (to,value,data), payerData`.
+- `willPay` runs **during validation, before the target call**. Its storage writes **persist even if the target reverts**.
+- The upfront reservation is `gasLimit * maxFeePerGas`. The `SponsorRegistry` settles `gasUsed * effectiveGasPrice` at block end. An app revert still burns quota and the payer still pays.
+
+On-chain, read live today over RPC (`https://atlantic.dplabs-internal.com`, `eth_chainId` = `0xa8231` = 688689):
+
+| Contract | Address | What I found |
+| --- | --- | --- |
+| FaucetSponsor (warmup) | `0x0873…1356`, UUPS proxy → impl `0x2685…f585` | `willPay` (0x1e0cf379), `currentPeriod`, `periodSeconds` = 86400, `setLimit(uint96)`, `allowanceOf(address)`, `claim`, `sweepStale`, `setMaxGasPrice`, `fundAndLock`, `lockedBalance` ≈ 1,000 PHRS |
+| TargetedSponsor (core) | `0x78e4…da66`, UUPS proxy → impl `0x1c3e…fdc7` | `willPay`, `sponsoredTarget(address)`, same vault functions, `lockedBalance` ≈ 1,000 PHRS |
+| SponsorRegistry | `0x6971…f6c5`, UUPS → impl `0x9a68…f21a` | AccessControl, `lockFor(address)` payable, `lockedBalanceOf`, `withdrawalOf`, `getConfig(string)`, `cfg()`, `setMaxGasPrice`, pause |
+
+Both sponsors share one owner, `0x014d…f4d5`. The selectors were recovered from the bytecode and looked up in the openchain signature database.
+
+**Already built:**
+- **The official-looking starter kit** (`code-tsao/pharos-sponsored-tx-challenge-starter-kit`, 2026-12-03): a `0x53` RLP encoder and signer, `./lab inspect` (3-layer fee attribution), `gas_sizer` (ceil(estimate × 1.2)), `SponsoredPreflightGuard`, an agent-loop starter, `QuotaGuardSponsorTemplate`, the three boundary katas and `proof-pack` (secret scan + `SUBMISSION_PROOF.md`).
+- `PharosNetwork/examples` (2026-07-31): no sponsorship examples yet, but it does have **`skills/x402-pharos`**, which supports Atlantic (688689). Pharos markets an "Agent Native" upgrade where agents pay their own gas.
+
+**Limits and unknowns (spikes):**
+- **S1:** what `msg.sender` does `willPay` see during `0x53` validation (a protocol address, the registry, or the tx sender)? One competitor assumes `msg.sender == ctx.sender`. It decides how to block direct self-paid `willPay` calls.
+- **S2:** can a self-deployed sponsor be registered and funded with `lockFor` by anyone, or is a role needed (the registry has AccessControl)?
+- **S3:** which USDC and facilitator exist for x402 on Atlantic? The skill says "provided by user".
+- **S4:** browser wallets (MetaMask and others) cannot sign a custom type `0x53`, so a web dApp needs a session or burner key. That's an assumption, likely true.
+
+## Phase 3: the field (GitHub, 2026-12-07)
+
+| Repo | Pushed | Track | What it does | Strength |
+| --- | --- | --- | --- | --- |
+| samigulec/pharos-sponsor-kit | 12-06 | 2 | `pharos-guard` CLI: 0x53 SDK, preflight guard, receipt fee-attribution auditor, registry pool monitor, boundary A/B/C harness, unit tests | **strong**: covers the whole Track 2 list |
+| windicitralestari01-cmd/pharos-gasless | 12-07 | 1 | QuotaWillPayPolicy + **ERC-4337 paymaster** + relayer | medium; mixes in 4337, not native |
+| Abdulsalamtv/pharos-gasless | 12-06 | 1/3 | WillPayPolicy + paymaster + executor + board dApp; says "there is no official willPay spec" | weak on the native path (written before the kit came out) |
+| syariffadilla/pharos-sponsor-desk | 10-26 | n/a | EIP-7702 relayer, not native 0x53 | off-target |
+| code-tsao starter kit | 12-03 | all | the baseline everyone starts from | baseline |
+
+**Obvious ideas** (what most entrants will ship): the template with a voucher added; a CLI auditor (already done twice); a pool monitor (done); a minimal "gasless guestbook / counter" dApp from the agent-loop starter; a 4337 paymaster relabelled. Track 2 is already crowded by one strong entry. Track 1 is likely the most crowded once the event opens (the template invites small edits). Track 3 has the fewest strong entries so far.
+
+**Jury taste** (first edition, so this comes from proxies): an engineering jury that will **reproduce your scripts**. The rubric is about engineering value, verification and reproducibility. Winners will look like libraries Pharos can merge into `examples`: clean, tested, reproducible, honest about expected behaviour versus real bugs. Consumer polish matters little.
+
+## Phases 4-5: candidates and kills (one line each)
+
+1. Template + voucher only: **killed**, the starter literally suggests it, so it will be the most common entry.
+2. CLI fee auditor: **killed**, the starter's `inspect` and samigulec already do it.
+3. Pool monitor dashboard: **killed** as a main entry (samigulec monitor). It could be a small add-on.
+4. 4337 paymaster: **killed**, not native `0x53`.
+5. **PolicyKit + SponsorSim** (composable policy modules + an offline simulator of reserve/settle/revert semantics + live boundary proofs): **kept**, recommended.
+6. **viem/ethers "sponsored" transaction plugin + wagmi hook** with a quota-free approval preflight (`eth_call` of `willPay` under a state override): **kept**, alternative.
+7. **x402 gas station agent** (zero-PHRS agent; activation; gasless actions; when quota runs out it buys a voucher batch over x402): **kept**, alternative and conditional on S3.
+8. Revert-rate-aware sponsor (penalise senders whose sponsored calls revert): **merged into 5** as a module, but `willPay` cannot see outcomes directly, so it needs a settle hook. Spike first.
+9. Merkle allowlist airdrop-gas sponsor: **merged into 5** (Merkle proof in `payerData`).
+10. Per-app reserved quota buckets (isolation so A cannot touch B): **merged into 5**; it maps straight onto the "B intact" boundary.
+11. Browser `0x53` signing via a session key: **merged into 6 and 7** as the dApp path.
+12. Telegram alert bot for pool depletion: **killed**, the wrong form for an engineering jury, and the monitor already exists.
+
+## Day-1 spike results (2026-12-07, read-only, no keys used)
+
+| Spike | Result | How it was checked |
+| --- | --- | --- |
+| **S1: who is `msg.sender` inside `willPay`?** | **The transaction sender.** The official FaucetSponsor returns `true` only when called with `from = ctx.sender`; from any other caller (random, registry, zero, the sponsor itself) it returns `false`. So during `0x53` validation the protocol calls `willPay` *as the sender*, and a direct self-paid `willPay` call by the same sender passes the same check, mutating only **that sender's own** quota. | `eth_call` of `willPay` on both sponsors from 5 callers, with a real sender (`0x6096…cf75`) seen in a confirmed `0x53` tx |
+| **S2: can anyone fund a self-deployed sponsor?** | **Yes.** `SponsorRegistry.lockFor(address)` is permissionless (succeeds from a random funded address for any sponsor). | `eth_call` with a value and a balance state override |
+| **Preflight without spending quota?** | **Yes, via `eth_call` of `willPay` from the sender.** `eth_estimateGas` with `payer` does **not** reject unapproved senders (it returns an estimate anyway), so it can't be used to predict approval. The payer adds about 5.3k gas (`willPay` overhead), so gas sizing must include it. | `eth_estimateGas` with/without `payer`, approved vs unknown sender |
+| **S3: x402 on Atlantic** | **Possible, self-hosted.** Atlantic USDC `0xcfC8330f4BCAB529c625D12781b1C19466A9Fc8B` (name "USDC", version "2", 6 decimals) supports EIP-3009 (`authorizationState` answers), so the x402 exact scheme works. There is **no hosted facilitator**: the docs show you running your own. A testnet USDC faucet is unconfirmed. | `eth_call` to the token; docs `token-registry.md`, `x402-atlantic-testnet.md` |
+| **S4: can browser wallets sign `0x53`?** | **Unconfirmed, very likely no** (wallets only sign known types and drop unknown fields such as `payer`). A web app needs an app-held session key. | assumption |
+| **Activation** | **Open question.** The kit treats "activated" as `nonce > 0`, but a confirmed sponsored tx (`0xbda4…e2fe`) was sent with **nonce 0**, so activation may be a protocol flag (accounts are "pre-activated"). Ask in the rolling FAQ; detect it by preflight, not by nonce. | `eth_getTransactionByHash` |
+| **Version drift** | Atlantic upgraded to **v19 on 2026-12-02**; the campaign baseline is **v18.0**. Re-check behaviour against the FAQ. | `PharosNetwork/resources/atlantic.version` |
+| Multiple submissions per person | Not stated in the rules. Ask in Discord. | |
+
+Other facts: `0x53` carries **one** call (to, value, data), though `PaymentContext.calls` is an array. The sponsor event topic `0x7aeb3a6f…` is emitted on each approval. `getLogs` is capped at 1,000 blocks. `debug_traceTransaction` is not available on the public RPC.
