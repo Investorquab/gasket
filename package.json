@@ -1,0 +1,16 @@
+{
+  "name": "gasket",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Leak-proof gas sponsorship for Pharos: composable willPay rules, an offline simulator, and live proof tooling.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "contracts:build": "cd contracts && forge build",
+    "contracts:test": "cd contracts && forge test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:ts": "pnpm -r --if-present test",
+    "check": "pnpm contracts:test && pnpm typecheck && pnpm test:ts"
+  }
+}

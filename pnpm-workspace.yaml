@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+
+# Native or install-script packages allowed to build (pnpm 11 reads allowBuilds; pnpm 10 onlyBuiltDependencies).
+allowBuilds:
+  esbuild: true
+onlyBuiltDependencies:
+  - esbuild
