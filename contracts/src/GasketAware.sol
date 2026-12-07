@@ -18,8 +18,14 @@ abstract contract GasketAware {
         gasketSponsor = IGasketAck(sponsor);
     }
 
+    /// @dev The acknowledgement is best-effort: if the sponsor has not listed this contract with
+    ///      `setAckTarget`, or the call fails for any reason, the target's own call still succeeds.
+    ///      (Found by the SDK's anvil test: a hard call here bricked targets whose sponsor had not
+    ///      listed them yet.)
     modifier sponsorAck() {
         _;
-        if (address(gasketSponsor) != address(0)) gasketSponsor.ack(msg.sender);
+        if (address(gasketSponsor) != address(0)) {
+            try gasketSponsor.ack(msg.sender) {} catch {}
+        }
     }
 }

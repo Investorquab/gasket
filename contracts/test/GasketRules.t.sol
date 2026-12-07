@@ -390,6 +390,17 @@ contract GasketRulesTest is GasketFixture {
         assertEq(simRegistry.lockedBalanceOf(address(sponsor)), 1 ether, "the sponsor paid nothing");
     }
 
+    function test_R7_unlistedTarget_stillWorks() public {
+        // Regression: a GasketAware target whose sponsor has not listed it must not revert.
+        vm.prank(owner);
+        sponsor.setAckTarget(address(counter), false);
+        SimResult memory r = sponsoredTx(_incrementTx(alice, 2));
+        assertTrue(r.approved && r.success, "sponsored call succeeds without the ack listing");
+        vm.prank(carol);
+        counter.increment(1); // a normal, self-paid call also works
+        assertEq(counter.countOf(carol), 1);
+    }
+
     function test_R7_onlyAckTargetsCanAck() public {
         vm.prank(carol);
         vm.expectRevert(GasketSponsor.NotAckTarget.selector);
