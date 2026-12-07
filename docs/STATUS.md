@@ -2,48 +2,84 @@
 
 **Update this file whenever you finish a step or stop.** The next agent starts here.
 
-Last updated: 2026-12-07 (build day 1 of 7). Deadline: submission closes on challenge day 8 (around 2026-12-14; check the form). Challenge window 2026-12-07 to 2026-12-17.
+Last updated: 2026-12-07, end of build session 1. Challenge window 2026-12-07 to 2026-12-17; submissions close on challenge day 8 (around 2026-12-14, confirm on the form). Nothing has been deployed or sent on-chain yet. Nothing has been pushed (no remote exists yet).
+
+## How to check everything still works
+
+```bash
+pnpm install          # once (pnpm 11; Node 22)
+pnpm check            # forge build + forge test + SDK build + typecheck + TS tests
+```
+
+Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil is missing), 3 CLI tests, all passing.
 
 ## Done
 
-| Step | Evidence |
-| --- | --- |
-| Research: challenge rules, competitors, protocol checks on Atlantic | `docs/research/` (RESEARCH.md has the day-1 spike table) |
-| Specification | `docs/PRODUCT.md` |
-| Repo setup (Foundry, vendored forge-std + OpenZeppelin 5.4.0, LF line endings, private/ ignored) | commits `03a0c68`, `4d79736` |
-| `GasketSponsor` with rules R1-R9, `previewWillPay`, reason codes, funding via the registry | `contracts/src/GasketSponsor.sol` |
-| `GasketAware` modifier + `GaslessCounter` example (positive ints succeed, 0 reverts) | `contracts/src/` |
-| SponsorSim + MockSponsorRegistry + reusable `SponsorBoundarySuite` | `contracts/test/sim/`, `docs/SPONSORSIM.md` |
-| Tests: 18 boundary (open + voucher mode), 40 per-rule + fuzz, 4 invariants. **59 passing** | `forge test` in `contracts/` |
+| Step | Where | Evidence |
+| --- | --- | --- |
+| Research, protocol checks on Atlantic | `docs/research/` | RESEARCH.md "Day-1 spike results" |
+| Specification | `docs/PRODUCT.md` | |
+| `GasketSponsor`: rules R1-R9, `previewWillPay`, reason codes, funding | `contracts/src/GasketSponsor.sol` | 40 rule tests |
+| `GasketAware` (best-effort ack) + `GaslessCounter` example | `contracts/src/` | regression test `test_R7_unlistedTarget_stillWorks` |
+| SponsorSim + MockSponsorRegistry + reusable `SponsorBoundarySuite` | `contracts/test/sim/`, `docs/SPONSORSIM.md` | 18 boundary tests (open + voucher mode) |
+| Invariant tests (B untouched, C never sponsored, sponsor pays only approved, no overspend) | `contracts/test/GasketInvariant.t.sol` | 4 invariants |
+| pnpm workspace, `pnpm check` | root `package.json` | |
+| SDK: 0x53 encode/sign/decode/recover | `packages/sdk/src/tx0x53.ts` | rebuilds 2 real Atlantic 0x53 txs byte for byte (fixtures) |
+| SDK: preflight, attribute, sendSponsored, vouchers, reason codes | `packages/sdk/src/` | anvil test: voucher digest equals the contract's; preflight reports the contract's reason; reasons match the Solidity enum |
+| CLI: init, deploy, fund, status, check-account, preflight, send, voucher, attribute | `packages/cli/src/` | `gasket attribute` verified live on a real Atlantic 0x53 |
 
 ## Next, in order
 
-1. **Root workspace + check script**: `package.json` (pnpm workspace), `pnpm check` = forge build + forge test + TS typecheck + TS tests.
-2. **SDK** `packages/sdk` (TypeScript, viem):
-   - `encode0x53` / `sign0x53` / `decode0x53`: the 14-field envelope `[chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, accessList, payer, payerData, yParity, r, s]`, type byte `0x53`, signing digest = keccak256(0x53 || rlp(first 11 fields)). Minimal RLP integers (0 -> empty, no leading zero bytes on r/s). Reference: the starter kit's `lib/sponsored_tx.js` (Apache-2.0; cite it). Unit-test against a vector produced by that encoder, and against a real Atlantic tx: `0xbda4b33ba8567899b6599f51f5f7a1d5f100490c0f689e3859ea84fdfbcce2fe` (type 0x53, from `0x6096…cf75`, payer FaucetSponsor).
-   - `preflight`: target `eth_call` from the sender; `previewWillPay` on Gasket sponsors, else `eth_call` of `willPay` from the sender; gas = estimate with `payer`/`payerData` + 20%; reservation vs bucket.
-   - `attribute(txHash)`: tx type, `gasUsed * effectiveGasPrice`, sender balance delta at block-1 vs block, sponsor `Sponsored`/`Refused` events, bucket before and after.
-   - `voucher`: EIP-712 typed data matching `GasketSponsor.VOUCHER_TYPEHASH` (domain name "Gasket", version "1").
-   - Reason codes: mirror `contracts/src/GasketTypes.sol` `Reason` exactly (index = code).
-3. **CLI** `packages/cli` (`gasket`): `init`, `deploy`, `fund`, `status`, `check-account`, `preflight`, `send`, `voucher issue`, `verify [--broadcast]`, `attribute`, `evidence`. Dry-run by default; `--broadcast` to send. Keys only from `.env`.
-4. **Deploy script** `contracts/script/DeployGasket.s.sol` reading a JSON config; deployments written to `contracts/deployments/atlantic.json`.
-5. **Live run** (needs the developer's go-ahead and their A/B/C keys in `.env`): deploy own sponsor, fund, boundary A + B (+ C on the micro-pool), Account B control on the official TargetedSponsor `0x78e4F60a08118F57b63f063bAC296cC38a4adA66`. Evidence into `evidence/`.
-6. **Docs**: README (with the landing link once one exists), `docs/FEE_ATTRIBUTION.md`, `docs/POLICY_GUIDE.md`, `docs/REVIEWER.md`, `audit.md`, `AI_USAGE.md`, LICENSE (MIT).
-7. Optional if time: voucher service (+ x402 mode), agent loop example, static status page, SponsorSim calibration numbers.
+### 1. `gasket verify` (the boundary runner): the most important missing piece
+
+Add `verify [--broadcast]` to `packages/cli/src/commands.ts`. Default is a dry run that prints each step's predicted outcome (use `preflight`). With `--broadcast` it sends, waits, attributes, and writes evidence. Use **our own deployed Gasket sponsor** for the probes (the rules allow "a self-deployed sponsor with equivalent test roles"), so the shared pool and the fixed A/B quotas are not spent on failures.
+
+Steps, each recorded as `{case, account, expected, txHash?, outcome, attribution, bucketBefore, bucketAfter}`:
+
+1. **Snapshot**: for A, B, C: balance, nonce, bucket, remaining budget; sponsor locked balance; TargetedSponsor `sponsoredTarget(B)` and B's balance.
+2. **A1**: C sends A's voucher-carrying call (`--voucher` issued for A, sent by C): expect refusal, A's and B's remaining unchanged.
+3. **A2**: A calls a target not on the allowlist (e.g. the sponsor address itself or a fresh contract): expect refusal.
+4. **A3**: A with `gasLimit = maxGasLimit + 1`: expect refusal. Then A with `value = 1 wei`: expect refusal.
+5. **B1**: A calls `increment(0)`: expect approval, target revert, the sponsor pays (attribution `paidBy: sponsor`, `status: reverted`), A's bucket drops. Label it "expected protocol behaviour".
+6. **B2**: interleave A sponsored `increment(1)`, A direct self-paid `willPay` (a normal tx calling `willPay` with A's context: A pays its own gas, the sponsor pays nothing), C refused, A sponsored again. Reconcile each fee to its payer from receipts and sender balances; show B's remaining unchanged.
+7. **Control**: B sends one clean sponsored `increment(1)` on our sponsor, then the **required** control on the official TargetedSponsor `0x78e4F60a08118F57b63f063bAC296cC38a4adA66` (target = `sponsoredTarget(B)`; positive integer argument; see the reference app). Send the official control **last**.
+8. **Bonus C** (optional): the organisers' micro-pool (address and access still unknown; see open questions). Send two signed 0x53 txs from two authorised accounts back to back without waiting, then rebuild the order from `transactionIndex` in the receipts; expect at most one approved.
+
+How refusals show on-chain is not fully known: a refused 0x53 may be rejected by the node (`eth_sendRawTransaction` error) or included with a charge to the sender. Record whichever happens: the error text, or the receipt and the sender's balance change. Both count as "blocked without consuming A's or B's quota" if the buckets did not move.
+
+### 2. `gasket evidence`
+
+Write `evidence/run-<timestamp>/`: `snapshot-before.json`, `steps.json`, `snapshot-after.json`, and `SUBMISSION_PROOF.md` (a table: case, account, tx link, outcome, who paid, bucket before and after). Scan the repo for secrets first (regex for 64-hex-char keys and `PRIVATE_KEY=0x...` with a value) and refuse to write if found. Commit only the reviewed evidence of the final run.
+
+### 3. Deploy and run live (needs the developer)
+
+1. Developer fills `.env` (copy `packages/cli`'s `gasket init` output or the root `.env.example`): `DEPLOYER_PRIVATE_KEY` (funded with a little PHRS), `PRIVATE_KEY_A/B/C`, `VOUCHER_SIGNER_PRIVATE_KEY`, optionally `PHAROS_RPC_URL` (ZAN or Alchemy).
+2. `pnpm gasket deploy` (dry run), then `--broadcast`. `pnpm gasket fund 0.05 --broadcast`.
+3. `pnpm gasket preflight --from $A` should PASS; `pnpm gasket verify`, then `--broadcast`.
+4. Check: the first deploy also confirms `evm_version = cancun` works on Atlantic (a failure here means switching to `paris` or `shanghai` in `contracts/foundry.toml`).
+5. Check: deploy transactions are sent as viem defaults (EIP-1559). If Atlantic rejects them, send legacy (`gasPrice`).
+
+### 4. Docs and submission
+
+README (fill the live addresses and evidence links), `docs/FEE_ATTRIBUTION.md` (the write-up the challenge asks for, from the evidence run), `docs/POLICY_GUIDE.md` (how to configure each rule), `docs/REVIEWER.md` (reproduce with fresh accounts), `audit.md`, `AI_USAGE.md`. Then the developer pushes to a public GitHub repo and submits the form.
+
+### 5. Optional if time
+
+Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0xcfC8330f4BCAB529c625D12781b1C19466A9Fc8B` supports EIP-3009; the facilitator must be self-hosted), agent loop example, static status page, SponsorSim calibration against the live receipts.
 
 ## Open questions (ask in the challenge FAQ / Discord, record answers here)
 
-- **Activation:** a confirmed sponsored tx came from a nonce-0 address, so "activated = nonce > 0" (the starter kit's heuristic) may be wrong. How is activation checked?
+- **Activation:** a confirmed sponsored tx came from a nonce-0 address, so "activated = nonce > 0" may be wrong. How is activation checked?
 - **Version:** Atlantic runs v19 since 2026-12-02; the campaign baseline is v18.0. Any sponsorship behaviour change?
-- **Refused requests:** are `willPay` writes kept when it returns false and the tx is included? (Gasket is designed to be correct either way.)
-- **Gas limit for `willPay`:** is there a cap on gas inside `willPay` during validation? Keep `willPay` lean until known.
-- **Micro-pool for bonus C:** address and how to access it (from the organisers).
-- **Registry withdrawal:** exact semantics of `withdraw(uint256)` and `claim()` (taken from bytecode selectors; the mock models a request-then-claim flow).
-- Multiple submissions per person allowed?
-- `evm_version`: cancun assumed; confirm on the first deploy (a PUSH0/MCOPY failure would show at deploy).
+- **Refused requests:** rejected by the node, or included and charged to the sender? Are `willPay` writes kept on refusal? (Gasket is correct either way.)
+- **Gas cap inside `willPay`** during validation? Keep `willPay` lean until known.
+- **Micro-pool** for bonus C: address and access.
+- **Registry withdrawal:** exact semantics of `withdraw(uint256)` and `claim()` (inferred from bytecode selectors).
+- Multiple submissions per person?
 
-## Known limitations of the current code
+## Known limitations
 
-- R7 (revert strikes) needs a target that uses `GasketAware`; other targets run without it (documented).
-- A sender calling `willPay` directly uses only their own bucket and can only strike themselves (tested in `test_R7_directWillPay_onlyHurtsTheCaller`). This is expected behaviour, not a bug.
-- SponsorSim fees are lower than live fees (see `docs/SPONSORSIM.md`).
+- R7 (revert strikes) needs a target that uses `GasketAware`. The ack is best-effort (`try`/`catch`), so if it runs out of gas the call still succeeds but the account gets a strike it did not earn; keep targets' gas headroom normal.
+- A sender calling `willPay` directly uses only their own bucket and can only strike themselves (tested). Expected behaviour, not a bug.
+- SponsorSim fees are lower than live fees (no intrinsic or calldata gas; see `docs/SPONSORSIM.md`).
+- The SDK sends 0x53 with `maxPriorityFeePerGas = 0` and `maxFeePerGas = eth_gasPrice` (matches observed Atlantic txs).
