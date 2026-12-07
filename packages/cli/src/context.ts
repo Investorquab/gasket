@@ -113,7 +113,7 @@ export class Ctx {
   readonly chain: Chain;
   readonly pub: PublicClient;
 
-  constructor(cwd = process.cwd()) {
+  constructor(cwd = process.env.INIT_CWD || process.cwd()) {
     this.root = cwd;
     loadDotenv({ path: resolve(cwd, ".env"), quiet: true } as never);
     this.configPath = resolve(cwd, CONFIG_FILE);
