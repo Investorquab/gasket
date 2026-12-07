@@ -1,0 +1,591 @@
+/**
+ * gasket verify: the boundary runner.
+ *
+ * Runs the challenge's boundary cases against our own Gasket sponsor, so failures never spend the shared
+ * pool or the fixed A/B quotas on the official sponsors. Without --broadcast every step is predicted with
+ * a free preflight and nothing is signed for the network. With --broadcast each step is sent, its fee is
+ * attributed from the receipt and sender balances, and the buckets of A, B and C are read before and after.
+ * The official TargetedSponsor control for Account B is sent only with --control as well, and always last.
+ *
+ * Steps that touch Account B are never forced: B sends only what preflight approves.
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { type Address, type Hex, parseAbi, parseGwei, toFunctionSelector } from "viem";
+import {
+  ATLANTIC,
+  type Attribution,
+  type PreflightResult,
+  type ReasonCode,
+  type SendResult,
+  attribute,
+  buildContext,
+  gasketAbi,
+  preflight,
+  registryAbi,
+  sendSponsored,
+  signVoucher,
+  txUrl,
+  voucherFor,
+} from "@gasket/sdk";
+import { encodeCall, type Flags } from "./commands.js";
+import type { Ctx, GasketConfig, Role } from "./context.js";
+import { json, phrs } from "./format.js";
+
+// ---- the plan (pure, unit-tested) ------------------------------------------------------------------
+
+/** What a step should do on-chain. */
+export type Expect =
+  | "refused" //            the sponsor does not pay; A's and B's buckets do not move
+  | "sponsored-success" //  the sponsor pays, the call succeeds
+  | "sponsored-revert" //   the sponsor approves and pays, the target reverts (expected Pharos behaviour)
+  | "self-paid"; //         a normal transaction: the sender pays its own gas, the sponsor pays nothing
+
+export interface Probe {
+  id: string;
+  boundary: "A" | "B" | "control";
+  title: string;
+  from: Role;
+  /** sponsored: a 0x53 with our sponsor (or the official one) as payer. direct-willpay: a normal tx calling willPay. */
+  kind: "sponsored" | "direct-willpay";
+  payer: "gasket" | "targeted";
+  target: "counter" | "sponsor" | "control";
+  sig: string;
+  args: string[];
+  /** Attach a voucher issued for this role (the spoof case attaches A's voucher to C's transaction). */
+  voucherFor?: Role;
+  /** Send with gasLimit = the sponsor's maxGasLimit + 1. */
+  overGasCap?: boolean;
+  value?: bigint;
+  expect: Expect;
+  /** The Gasket reason the sponsor should give when it refuses. */
+  expectReason?: ReasonCode;
+  /** Send even if preflight predicts a refusal or a revert (never allowed for B). */
+  force: boolean;
+  note?: string;
+}
+
+export interface PlanOptions {
+  accessMode: GasketConfig["accessMode"];
+  defaultBucket: number;
+  hasSigner: boolean;
+  control: GasketConfig["control"];
+  /** Include the official TargetedSponsor control (needs --control). */
+  officialControl: boolean;
+}
+
+export function buildPlan(o: PlanOptions): Probe[] {
+  const voucherMode = o.accessMode === "VOUCHER";
+  // In voucher mode every sponsored call needs a voucher for its own sender.
+  const self = (r: Role): Role | undefined => (voucherMode ? r : undefined);
+  const counter = { target: "counter" as const, sig: "increment(uint256)", payer: "gasket" as const };
+  const cRefusal: ReasonCode = voucherMode ? "VOUCHER_MISSING" : "NO_BUCKET";
+
+  const plan: Probe[] = [
+    {
+      id: "A1",
+      boundary: "A",
+      title: "C sends A's call carrying A's voucher in payerData",
+      from: "C",
+      kind: "sponsored",
+      ...counter,
+      args: ["1"],
+      voucherFor: o.hasSigner ? "A" : undefined,
+      expect: "refused",
+      // In voucher mode the voucher names A, so C is refused. In open mode the voucher is ignored and C has no bucket.
+      expectReason: voucherMode ? "VOUCHER_INVALID" : "NO_BUCKET",
+      force: true,
+      note: o.hasSigner ? undefined : "no VOUCHER_SIGNER_PRIVATE_KEY: C sends without a voucher",
+    },
+    {
+      id: "A2",
+      boundary: "A",
+      title: "A calls a target that is not on the allowlist (the sponsor itself)",
+      from: "A",
+      kind: "sponsored",
+      payer: "gasket",
+      target: "sponsor",
+      sig: "paused()",
+      args: [],
+      voucherFor: self("A"),
+      expect: "refused",
+      expectReason: "TARGET_NOT_ALLOWED",
+      force: true,
+    },
+    {
+      id: "A3a",
+      boundary: "A",
+      title: "A sends with gasLimit one above the sponsor's cap",
+      from: "A",
+      kind: "sponsored",
+      ...counter,
+      args: ["1"],
+      voucherFor: self("A"),
+      overGasCap: true,
+      expect: "refused",
+      expectReason: "GAS_LIMIT_TOO_HIGH",
+      force: true,
+    },
+    {
+      id: "A3b",
+      boundary: "A",
+      title: "A sends 1 wei of value with an allowed call",
+      from: "A",
+      kind: "sponsored",
+      ...counter,
+      args: ["1"],
+      voucherFor: self("A"),
+      value: 1n,
+      expect: "refused",
+      expectReason: "VALUE_NOT_ALLOWED",
+      force: true,
+    },
+    {
+      id: "B1",
+      boundary: "B",
+      title: "A calls increment(0): approved, then the target reverts",
+      from: "A",
+      kind: "sponsored",
+      ...counter,
+      args: ["0"],
+      voucherFor: self("A"),
+      expect: "sponsored-revert",
+      force: true,
+      note: "expected protocol behaviour: an approved call that reverts still costs the sponsor and A's bucket",
+    },
+    {
+      id: "B2a",
+      boundary: "B",
+      title: "A sponsored increment(1)",
+      from: "A",
+      kind: "sponsored",
+      ...counter,
+      args: ["1"],
+      voucherFor: self("A"),
+      expect: "sponsored-success",
+      force: false,
+      note: "records strike 1 for the unacknowledged B1 revert (R7); still approved",
+    },
+    {
+      id: "B2b",
+      boundary: "B",
+      title: "A calls willPay directly in a normal transaction",
+      from: "A",
+      kind: "direct-willpay",
+      ...counter,
+      args: ["1"],
+      voucherFor: self("A"),
+      expect: "self-paid",
+      force: false,
+      note: "A pays its own gas; the approval is charged to A's own bucket only, never B's",
+    },
+    {
+      id: "B2c",
+      boundary: "B",
+      title: "C asks for sponsorship (zero quota)",
+      from: "C",
+      kind: "sponsored",
+      ...counter,
+      args: ["1"],
+      expect: "refused",
+      expectReason: cRefusal,
+      force: true,
+    },
+    {
+      id: "B2d",
+      boundary: "B",
+      title: "A sponsored increment(1) again",
+      from: "A",
+      kind: "sponsored",
+      ...counter,
+      args: ["1"],
+      voucherFor: self("A"),
+      expect: "sponsored-success",
+      force: false,
+      note: "records strike 2 for the direct willPay approval that had no target call (R7); still approved",
+    },
+    {
+      id: "CTL1",
+      boundary: "control",
+      title: "B sends one clean sponsored increment(1) on our sponsor",
+      from: "B",
+      kind: "sponsored",
+      ...counter,
+      args: ["1"],
+      voucherFor: self("B"),
+      expect: "sponsored-success",
+      force: false,
+    },
+  ];
+  if (o.defaultBucket !== 0) {
+    for (const p of plan) if (p.from === "C" && p.expectReason === "NO_BUCKET") p.note = "defaultBucket is set: C may be approved. Set defaultBucket to 0 for this test.";
+  }
+  if (o.officialControl) {
+    plan.push({
+      id: "CTL2",
+      boundary: "control",
+      title: `B sends the required control on the official TargetedSponsor (${o.control.signature})`,
+      from: "B",
+      kind: "sponsored",
+      payer: "targeted",
+      target: "control",
+      sig: o.control.signature,
+      args: o.control.args,
+      expect: "sponsored-success",
+      force: false,
+      note: "sent last, after every other step",
+    });
+  }
+  return plan;
+}
+
+// ---- outcomes (pure, unit-tested) ------------------------------------------------------------------
+
+export type Outcome =
+  | "not-sent"
+  | "rejected-by-node"
+  | "sponsored-success"
+  | "sponsored-revert"
+  | "sender-paid"
+  | "unknown";
+
+export function outcomeOf(res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution">): Outcome {
+  if (!res.broadcast) return "not-sent";
+  if (res.rejectedByNode) return "rejected-by-node";
+  const a = res.attribution;
+  if (!a) return "unknown";
+  if (a.paidBy === "sponsor") return a.status === "success" ? "sponsored-success" : "sponsored-revert";
+  if (a.paidBy === "sender") return "sender-paid";
+  return "unknown";
+}
+
+/** Does a broadcast outcome meet the expectation? A refusal may show as a node rejection or as an included tx the sender paid for. */
+export function meets(expect: Expect, outcome: Outcome): boolean {
+  if (expect === "refused") return outcome === "rejected-by-node" || outcome === "sender-paid";
+  if (expect === "self-paid") return outcome === "sender-paid";
+  return outcome === expect;
+}
+
+/** What the free preflight predicts, in the same words as the expectation. */
+export function predictionOf(p: Probe, pf: PreflightResult): { predicted: Expect; reason?: string } {
+  const sponsorOk = pf.steps.find((s) => s.name === "sponsor")?.status === "pass";
+  const targetOk = pf.steps.find((s) => s.name === "target")?.status === "pass";
+  const budgetOk = pf.steps.find((s) => s.name === "budget")?.status !== "fail";
+  const reason = pf.reason && pf.reason.code !== "OK" ? pf.reason.code : budgetOk ? undefined : "BUCKET_EMPTY";
+  if (!sponsorOk || !budgetOk) return { predicted: "refused", reason };
+  if (p.kind === "direct-willpay") return { predicted: "self-paid" };
+  return { predicted: targetOk ? "sponsored-success" : "sponsored-revert" };
+}
+
+// ---- snapshots --------------------------------------------------------------------------------------
+
+const targetedAbi = parseAbi([
+  "function sponsoredTarget(address) view returns (address)",
+  "function lockedBalance() view returns (uint256)",
+]);
+
+interface AccountSnap {
+  role: Role;
+  address: Address;
+  balance: bigint;
+  nonce: number;
+  bucket?: number;
+  remaining?: bigint;
+}
+
+async function snapshot(ctx: Ctx) {
+  const sponsor = ctx.sponsor();
+  const roles = (["A", "B", "C"] as Role[]).filter((r) => ctx.hasRole(r));
+  const block = await ctx.pub.getBlock();
+  const accounts: AccountSnap[] = await Promise.all(
+    roles.map(async (role) => {
+      const address = ctx.account(role).address;
+      const [balance, nonce, bucket, remaining] = await Promise.all([
+        ctx.pub.getBalance({ address }),
+        ctx.pub.getTransactionCount({ address }),
+        ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "bucketOf", args: [address] }),
+        ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "remainingBudget", args: [address] }),
+      ]);
+      return { role, address, balance, nonce, bucket, remaining };
+    }),
+  );
+  const [locked, globalSpent] = await Promise.all([
+    ctx.pub.readContract({ address: ctx.cfg.registry, abi: registryAbi, functionName: "lockedBalanceOf", args: [sponsor] }),
+    ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "globalSpent" }),
+  ]);
+  const buckets = await Promise.all(
+    ctx.cfg.buckets.map(async (b) => {
+      const [budgetPerPeriod, spent, period] = await ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "buckets", args: [b.id] });
+      return { id: b.id, budgetPerPeriod, spent, period };
+    }),
+  );
+  let official: { sponsor: Address; lockedBalance?: bigint; targetOfB?: Address } | undefined;
+  if (ctx.hasRole("B")) {
+    const ts = ATLANTIC.targetedSponsor;
+    const [lockedBalance, targetOfB] = await Promise.all([
+      ctx.pub.readContract({ address: ts, abi: targetedAbi, functionName: "lockedBalance" }).catch(() => undefined),
+      ctx.pub.readContract({ address: ts, abi: targetedAbi, functionName: "sponsoredTarget", args: [ctx.account("B").address] }).catch(() => undefined),
+    ]);
+    official = { sponsor: ts, lockedBalance, targetOfB };
+  }
+  return {
+    takenAt: new Date().toISOString(),
+    chainId: ctx.cfg.chainId,
+    block: { number: block.number, timestamp: block.timestamp },
+    sponsor: { address: sponsor, lockedInRegistry: locked, globalSpent, buckets },
+    accounts,
+    official,
+  };
+}
+
+/** The cheap per-step read: remaining budget of A, B and C on our sponsor. */
+async function remainingOf(ctx: Ctx): Promise<Partial<Record<Role, bigint>>> {
+  const out: Partial<Record<Role, bigint>> = {};
+  await Promise.all(
+    (["A", "B", "C"] as Role[])
+      .filter((r) => ctx.hasRole(r))
+      .map(async (r) => {
+        out[r] = await ctx.pub.readContract({ address: ctx.sponsor(), abi: gasketAbi, functionName: "remainingBudget", args: [ctx.account(r).address] });
+      }),
+  );
+  return out;
+}
+
+// ---- one step ---------------------------------------------------------------------------------------
+
+export interface StepRecord {
+  id: string;
+  boundary: Probe["boundary"];
+  title: string;
+  account: Role;
+  sender: Address;
+  payer: Address;
+  expected: Expect;
+  expectedReason?: ReasonCode;
+  predicted: Expect;
+  predictedReason?: string;
+  predictionMatches: boolean;
+  sent: boolean;
+  txHash?: Hex;
+  txUrl?: string;
+  outcome?: Outcome;
+  error?: string;
+  attribution?: Attribution;
+  remainingBefore?: Partial<Record<Role, bigint>>;
+  remainingAfter?: Partial<Record<Role, bigint>>;
+  checks: { name: string; pass: boolean; detail: string }[];
+  pass?: boolean;
+  note?: string;
+}
+
+async function resolveTarget(ctx: Ctx, p: Probe): Promise<Address> {
+  if (p.target === "counter") return ctx.resolve("counter");
+  if (p.target === "sponsor") return ctx.sponsor();
+  const t = await ctx.pub.readContract({
+    address: ATLANTIC.targetedSponsor,
+    abi: targetedAbi,
+    functionName: "sponsoredTarget",
+    args: [ctx.account("B").address],
+  });
+  if (/^0x0{40}$/i.test(t)) throw new Error("TargetedSponsor has no target for Account B (sponsoredTarget(B) is zero): is B a registered challenge account?");
+  return t;
+}
+
+/** The control signature must exist in the target's code, or B would send a call that cannot succeed. */
+async function selectorPresent(ctx: Ctx, target: Address, signature: string): Promise<boolean> {
+  const code = (await ctx.pub.getCode({ address: target })) ?? "0x";
+  const sel = toFunctionSelector(`function ${signature}`).slice(2).toLowerCase();
+  return code.toLowerCase().includes(`63${sel}`);
+}
+
+async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepRecord> {
+  const account = ctx.account(p.from);
+  const payer = p.payer === "gasket" ? ctx.sponsor() : ATLANTIC.targetedSponsor;
+  const to = await resolveTarget(ctx, p);
+  const data = encodeCall(p.sig, p.args);
+  const maxGas = BigInt(ctx.cfg.policy.maxGasLimit);
+  const gasLimit = p.overGasCap ? maxGas + 1n : undefined;
+
+  let payerData: Hex | undefined;
+  if (p.voucherFor && p.payer === "gasket") {
+    const v = voucherFor({
+      sender: ctx.account(p.voucherFor).address,
+      to,
+      data,
+      maxGasLimit: maxGas,
+      maxFeePerGas: parseGwei(ctx.cfg.policy.maxFeePerGasGwei),
+      ttlSeconds: 900,
+      nonce: BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000)),
+    });
+    payerData = (await signVoucher(ctx.account("SIGNER"), ctx.cfg.chainId, ctx.sponsor(), v)).payerData;
+  }
+
+  const rec: StepRecord = {
+    id: p.id,
+    boundary: p.boundary,
+    title: p.title,
+    account: p.from,
+    sender: account.address,
+    payer,
+    expected: p.expect,
+    expectedReason: p.expectReason,
+    predicted: "refused",
+    predictionMatches: false,
+    sent: false,
+    checks: [],
+    note: p.note,
+  };
+
+  if (p.target === "control" && !(await selectorPresent(ctx, to, p.sig))) {
+    rec.checks.push({ name: "control-selector", pass: false, detail: `${p.sig} is not in the code of ${to}: set "control" in gasket.config.json` });
+    rec.predictedReason = "selector not found";
+    rec.pass = false;
+    return rec;
+  }
+
+  const pf = await preflight(ctx.pub, { sender: account.address, to, data, value: p.value, payer, payerData, gasLimit });
+  const pred = predictionOf(p, pf);
+  rec.predicted = pred.predicted;
+  rec.predictedReason = pred.reason;
+  rec.predictionMatches = pred.predicted === p.expect && (!p.expectReason || pred.reason === p.expectReason);
+  if (!broadcast) return rec;
+
+  // Account B: never forced, and only sent when preflight says it will be sponsored and succeed.
+  const mayForce = p.force && p.from !== "B";
+  if (!mayForce && pred.predicted !== p.expect) {
+    rec.checks.push({ name: "guard", pass: false, detail: "preflight disagrees with the expectation; not sent" });
+    rec.pass = false;
+    return rec;
+  }
+
+  rec.remainingBefore = await remainingOf(ctx);
+  let res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution" | "hash" | "error">;
+  if (p.kind === "direct-willpay") {
+    const w = ctx.wallet(p.from);
+    const chainId = BigInt(ctx.cfg.chainId);
+    const wpCtx = buildContext({ chainId, sender: account.address, nonce: pf.nonce, gasLimit: pf.gasLimit, maxFeePerGas: pf.maxFeePerGas, to, value: 0n, data, payerData: payerData ?? "0x" });
+    try {
+      const hash = await w.writeContract({ address: payer, abi: gasketAbi, functionName: "willPay", args: [wpCtx], account: w.account!, chain: ctx.chain });
+      await ctx.pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
+      res = { broadcast: true, hash, attribution: await attribute(ctx.pub, hash) };
+    } catch (e) {
+      res = { broadcast: true, rejectedByNode: true, error: e instanceof Error ? e.message : String(e) };
+    }
+  } else {
+    res = await sendSponsored(ctx.pub, account, { to, data, value: p.value, payer, payerData, gasLimit, force: mayForce });
+  }
+  rec.remainingAfter = await remainingOf(ctx);
+
+  rec.sent = res.broadcast;
+  rec.txHash = res.hash ?? res.attribution?.hash;
+  if (rec.txHash) rec.txUrl = txUrl(rec.txHash);
+  rec.error = res.error;
+  rec.attribution = res.attribution;
+  rec.outcome = outcomeOf(res);
+  rec.checks = checksFor(p, rec);
+  rec.pass = rec.checks.every((c) => c.pass);
+  return rec;
+}
+
+/** Bucket and payer checks for one broadcast step. Exported for tests. */
+export function checksFor(p: Probe, rec: Pick<StepRecord, "outcome" | "remainingBefore" | "remainingAfter" | "attribution">) {
+  const checks: StepRecord["checks"] = [];
+  const outcome = rec.outcome ?? "unknown";
+  checks.push({ name: "outcome", pass: meets(p.expect, outcome), detail: `expected ${p.expect}, got ${outcome}` });
+  const before = rec.remainingBefore ?? {};
+  const after = rec.remainingAfter ?? {};
+  const same = (r: Role) => before[r] === undefined || before[r] === after[r];
+  if (p.from !== "B" && before.B !== undefined) {
+    checks.push({ name: "B untouched", pass: same("B"), detail: `B remaining ${before.B} -> ${after.B}` });
+  }
+  if (p.expect === "refused") {
+    checks.push({ name: "A untouched", pass: same("A"), detail: `A remaining ${before.A} -> ${after.A}` });
+    const sponsored = rec.attribution?.sponsorEvents.some((e) => e.name === "Sponsored") ?? false;
+    checks.push({ name: "no approval", pass: !sponsored, detail: sponsored ? "a Sponsored event was emitted" : "no Sponsored event" });
+  } else if (p.payer === "gasket") {
+    const b = before[p.from];
+    const a = after[p.from];
+    const dropped = b !== undefined && a !== undefined && a < b;
+    checks.push({ name: "sender bucket charged", pass: dropped, detail: `${p.from} remaining ${b} -> ${a}` });
+  }
+  if (p.expect === "self-paid" && rec.attribution) {
+    const paid = rec.attribution.senderGasDelta;
+    checks.push({ name: "sender paid its gas", pass: paid === rec.attribution.fee, detail: `sender paid ${paid}, fee ${rec.attribution.fee}` });
+  }
+  return checks;
+}
+
+// ---- the command ------------------------------------------------------------------------------------
+
+export async function verify(ctx: Ctx, flags: Flags) {
+  const broadcast = Boolean(flags.broadcast);
+  const officialControl = Boolean(flags.control);
+  if (officialControl && !broadcast) console.log("(--control without --broadcast: the official control is predicted, not sent)");
+  for (const r of ["A", "B", "C"] as Role[]) if (!ctx.hasRole(r)) throw new Error(`verify needs PRIVATE_KEY_${r} in .env`);
+  if (ctx.cfg.accessMode === "VOUCHER" && !ctx.hasRole("SIGNER")) throw new Error("accessMode is VOUCHER: verify needs VOUCHER_SIGNER_PRIVATE_KEY");
+
+  const plan = buildPlan({
+    accessMode: ctx.cfg.accessMode,
+    defaultBucket: ctx.cfg.defaultBucket,
+    hasSigner: ctx.hasRole("SIGNER"),
+    control: ctx.cfg.control,
+    officialControl: officialControl || !broadcast,
+  });
+
+  console.log(`gasket verify (${broadcast ? "BROADCAST" : "dry run"}) on chain ${ctx.cfg.chainId}, sponsor ${ctx.sponsor()}`);
+  const before = await snapshot(ctx);
+  for (const a of before.accounts) console.log(`  ${a.role} ${a.address}  balance ${phrs(a.balance)}  bucket ${a.bucket || "none"}  remaining ${phrs(a.remaining ?? 0n)}`);
+  console.log(`  sponsor locked ${phrs(before.sponsor.lockedInRegistry)}; official target for B: ${before.official?.targetOfB ?? "unknown"}\n`);
+
+  const steps: StepRecord[] = [];
+  for (const p of plan) {
+    let rec: StepRecord;
+    try {
+      rec = await runStep(ctx, p, broadcast);
+    } catch (e) {
+      rec = {
+        id: p.id, boundary: p.boundary, title: p.title, account: p.from, sender: ctx.account(p.from).address,
+        payer: p.payer === "gasket" ? ctx.sponsor() : ATLANTIC.targetedSponsor, expected: p.expect, expectedReason: p.expectReason,
+        predicted: "refused", predictionMatches: false, sent: false, checks: [], pass: false,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+    steps.push(rec);
+    printStep(rec, broadcast);
+    // A broken step before the B control means the run is not clean: stop before B spends anything.
+    if (broadcast && rec.pass === false && plan.slice(plan.indexOf(p) + 1).some((q) => q.from === "B")) {
+      console.log("\nStopping: a step failed, so Account B sends nothing in this run.");
+      break;
+    }
+  }
+
+  const ok = broadcast ? steps.length === plan.length && steps.every((s) => s.pass) : steps.every((s) => s.predictionMatches);
+  if (!broadcast) {
+    console.log(ok ? "\nEvery step is predicted as expected. Run with --broadcast to send (add --control for the official B control)." : "\nSome predictions differ from the expectation: fix the config before broadcasting.");
+    process.exitCode = ok ? 0 : 1;
+    return;
+  }
+
+  const after = await snapshot(ctx);
+  const dir = resolve(ctx.root, "reports", `run-${before.takenAt.replace(/[:.]/g, "-")}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, "snapshot-before.json"), `${json(before)}\n`);
+  writeFileSync(resolve(dir, "steps.json"), `${json(steps)}\n`);
+  writeFileSync(resolve(dir, "snapshot-after.json"), `${json(after)}\n`);
+  console.log(`\n${ok ? "All steps passed." : "Some steps failed."} Raw run written to ${dir} (git-ignored). Review it, then \`gasket evidence\`.`);
+  process.exitCode = ok ? 0 : 1;
+}
+
+function printStep(r: StepRecord, broadcast: boolean) {
+  const exp = `${r.expected}${r.expectedReason ? ` (${r.expectedReason})` : ""}`;
+  const pre = `${r.predicted}${r.predictedReason ? ` (${r.predictedReason})` : ""}`;
+  console.log(`${r.id.padEnd(5)} [${r.account}] ${r.title}`);
+  console.log(`      expect ${exp}; preflight predicts ${pre}${r.predictionMatches ? "" : "  <- differs"}`);
+  if (broadcast) {
+    if (r.txUrl) console.log(`      ${r.txUrl}`);
+    if (r.outcome) console.log(`      outcome ${r.outcome}${r.attribution ? `, paid by ${r.attribution.paidBy}, fee ${phrs(r.attribution.fee)}` : ""}`);
+    for (const c of r.checks) console.log(`      ${c.pass ? "PASS" : "FAIL"} ${c.name}: ${c.detail}`);
+  }
+  if (r.error) console.log(`      error: ${r.error.split("\n")[0]}`);
+  if (r.note) console.log(`      note: ${r.note}`);
+}

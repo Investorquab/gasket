@@ -75,6 +75,12 @@ export interface GasketConfig {
   accessMode: "OPEN" | "VOUCHER" | "MERKLE";
   merkleRoot?: Hex;
   ackTargets: string[];
+  /**
+   * The required Account B control on the official TargetedSponsor: the call made on B's assigned target
+   * (`sponsoredTarget(B)`). The reference app's ABI is not published; the default is an assumption, and
+   * `gasket verify` checks that the selector exists in the target's bytecode before B may send.
+   */
+  control: { signature: string; args: string[] };
 }
 
 export const DEFAULT_CONFIG: GasketConfig = {
@@ -102,6 +108,7 @@ export const DEFAULT_CONFIG: GasketConfig = {
   defaultBucket: 0,
   accessMode: "OPEN",
   ackTargets: ["counter"],
+  control: { signature: "increment(uint256)", args: ["1"] },
 };
 
 export const CONFIG_FILE = "gasket.config.json";

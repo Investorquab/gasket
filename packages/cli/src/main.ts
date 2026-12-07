@@ -16,6 +16,7 @@ import {
   status,
   voucherCmd,
 } from "./commands.js";
+import { verify } from "./verify.js";
 
 const HELP = `gasket: leak-proof gas sponsorship for Pharos
 
@@ -33,6 +34,10 @@ Usage: gasket <command> [args] [--flags]
   voucher issue [args] [--for $A] [--to counter] [--sig ...]
                                         sign a voucher bound to one call (needs VOUCHER_SIGNER_PRIVATE_KEY)
   attribute <txHash> [--json]           who paid: type, receipt, sender balances, sponsor events
+  verify [--broadcast] [--control]      the boundary runner: A (identity, call isolation), B (fee attribution,
+                                        quota), then B's clean control. Dry run predicts every step for free;
+                                        --broadcast sends them on your own sponsor and writes reports/run-*/;
+                                        --control also sends the official TargetedSponsor control, last
 
 Keys are read from .env only (DEPLOYER_PRIVATE_KEY, PRIVATE_KEY_A/B/C, VOUCHER_SIGNER_PRIVATE_KEY).
 Account B is for clean control transactions: --force is refused for B.
@@ -47,7 +52,7 @@ export function parseArgs(argv: string[]): { cmd: string; positional: string[]; 
     if (a.startsWith("--")) {
       const key = a.slice(2);
       const next = rest[i + 1];
-      if (next !== undefined && !next.startsWith("--") && !["broadcast", "force", "json", "voucher"].includes(key)) {
+      if (next !== undefined && !next.startsWith("--") && !["broadcast", "force", "json", "voucher", "control"].includes(key)) {
         flags[key] = next;
         i++;
       } else flags[key] = true;
@@ -79,6 +84,8 @@ async function main() {
       return voucherCmd(ctx, flags, positional[0] === "issue" ? positional.slice(1) : positional);
     case "attribute":
       return attributeCmd(ctx, positional[0], flags);
+    case "verify":
+      return verify(ctx, flags);
     default:
       console.log(HELP);
       process.exitCode = 1;
