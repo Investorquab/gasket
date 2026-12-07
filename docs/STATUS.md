@@ -2,7 +2,7 @@
 
 **Update this file whenever you finish a step or stop.** The next agent starts here.
 
-Last updated: 2026-12-08, end of build session 2. Challenge window 2026-12-07 to 2026-12-17; submissions close on challenge day 8 (around 2026-12-14, confirm on the form). Nothing has been deployed or sent on-chain yet. Nothing has been pushed (no remote exists yet).
+Last updated: 2026-12-08, end of build session 2. Challenge window 2026-12-07 to 2026-12-17; submissions close on challenge day 8 (around 2026-12-14, confirm on the form). A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). Nothing has been pushed (no remote exists yet).
 
 ## How to check everything still works
 
@@ -11,7 +11,7 @@ pnpm install          # once (pnpm 11; Node 22)
 pnpm check            # forge build + forge test + SDK build + typecheck + TS tests
 ```
 
-Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil is missing), 20 CLI tests, all passing.
+Expected: 63 contract tests, 14 SDK tests (5 run against anvil, skipped if anvil is missing), 21 CLI tests, all passing.
 
 ## Done
 
@@ -30,6 +30,14 @@ Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil
 | `gasket verify [--broadcast] [--control]`: the boundary runner (A1-A3b, B1, B2a-d, CTL1, CTL2) | `packages/cli/src/verify.ts` | 10 unit tests; dry run against the real contracts on anvil (deployed with `gasket deploy --broadcast`): every prediction matches its reason code in OPEN and VOUCHER mode |
 | `gasket evidence [run-*]`: secret scan, then `evidence/run-*/` with `SUBMISSION_PROOF.md` | `packages/cli/src/evidence.ts` | 7 unit tests; scan of all 463 tracked files is clean; refuses a planted key |
 
+## Live state (2026-12-08, rehearsal with throwaway wallets)
+
+- `.env` holds five throwaway wallets generated locally (keys never printed). Addresses: `pnpm gasket check-account $A` etc.
+- Live sponsor: `0x78435715f38a2f07b01b0301937857fabfb3ac43` (fixed contract, registry gas cap 20 gwei), counter in `gasket.config.json`. Locked: 0.015 PHRS, **below the water level** (see RESEARCH.md): top it up before any run.
+- Old sponsor `0x26ddabe9e80629fbdfae554b2d20cc9fdb5c734d` (registry cap 0, unusable): its 0.05 PHRS withdrawal was requested; claim it with `claimWithdraw(deployer)` on that contract after block 34,155,175, then `gasket fund` the new sponsor with it.
+- Two rehearsal runs failed safely, sent nothing that was sponsored, and moved no bucket: run 1 (fee priced at `eth_gasPrice`, plus the zero registry cap), run 2 (zero registry cap). Each found a real gap, now fixed and tested. Raw runs in `reports/` (git-ignored).
+- The throwaway accounts cannot send the official CTL2 control (`sponsoredTarget` is zero for them); that needs the organisers' assigned accounts.
+
 ## How `verify` works (built in session 2)
 
 - Plan: A1 (C sends A's call with A's voucher), A2 (unlisted target: the sponsor's `paused()`), A3a (gas cap + 1), A3b (1 wei value), B1 (`increment(0)`: approved revert), B2a-d (A sponsored, A direct `willPay`, C refused, A sponsored), CTL1 (B clean on our sponsor), CTL2 (B on the official TargetedSponsor, only with `--control`, always last).
@@ -44,7 +52,6 @@ Expected: 60 contract tests, 13 SDK tests (4 run against anvil, skipped if anvil
 
 ### 1. Deploy and run live (needs the developer)
 
-**State on 2026-12-08:** `.env` holds five throwaway wallets generated locally (run `pnpm gasket check-account $A` etc. to see addresses; keys never printed). All have 0 PHRS and no official target (`sponsoredTarget` is zero), so they can rehearse the run on our own sponsor but **cannot** send the official CTL2 control: that needs the organisers' assigned A/B/C. Waiting on PHRS for the deployer (about 0.15) and A (about 0.01). Note: an unactivated throwaway A may be refused by the node for 0x53 (see the activation question).
 
 1. Developer fills `.env` (copy `packages/cli`'s `gasket init` output or the root `.env.example`): `DEPLOYER_PRIVATE_KEY` (funded with a little PHRS), `PRIVATE_KEY_A/B/C`, `VOUCHER_SIGNER_PRIVATE_KEY`, optionally `PHAROS_RPC_URL` (ZAN or Alchemy).
 2. `pnpm gasket deploy` (dry run), then `--broadcast`. `pnpm gasket fund 0.05 --broadcast`.
@@ -70,6 +77,7 @@ Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0
 - **Refused requests:** rejected by the node, or included and charged to the sender? Are `willPay` writes kept on refusal? (Gasket is correct either way.)
 - **Gas cap inside `willPay`** during validation? Keep `willPay` lean until known.
 - **Micro-pool** for bonus C: address and access. (`verify` has no bonus C step yet; add it once the address is known.)
+- **Water level:** the exact minimum locked balance for a sponsor (errcode 164), and whether it depends on the gas price cap.
 - **Reference app ABI** for the B control: which function on `sponsoredTarget(B)` takes the positive integer?
 - **Registry withdrawal:** exact semantics of `withdraw(uint256)` and `claim()` (inferred from bytecode selectors).
 - Multiple submissions per person?
@@ -79,4 +87,5 @@ Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0
 - R7 (revert strikes) needs a target that uses `GasketAware`. The ack is best-effort (`try`/`catch`), so if it runs out of gas the call still succeeds but the account gets a strike it did not earn; keep targets' gas headroom normal.
 - A sender calling `willPay` directly uses only their own bucket and can only strike themselves (tested). Expected behaviour, not a bug.
 - SponsorSim fees are lower than live fees (no intrinsic or calldata gas; see `docs/SPONSORSIM.md`).
-- The SDK sends 0x53 with `maxPriorityFeePerGas = 0` and `maxFeePerGas = eth_gasPrice` (matches observed Atlantic txs).
+- The SDK sends 0x53 with `maxPriorityFeePerGas = 0` and `maxFeePerGas` = the latest base fee (1 gwei), as real Atlantic 0x53 txs do. `eth_gasPrice` (10 gwei) is not used: it is above what is charged.
+- The node enforces two registry rules before `willPay` decides anything: the payer's gas price cap (`maxGasPriceOf`, now set by `GasketSponsor`) and a minimum locked balance ("water level", exact value unknown, between 0.015 and 0.05 PHRS). Preflight checks the first; the second shows up as a gas estimate failure naming `TX_SPONSOR_BELOW_WATER_LEVEL`.
