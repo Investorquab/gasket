@@ -11,7 +11,7 @@ pnpm install          # once (pnpm 11; Node 22)
 pnpm check            # forge build + forge test + SDK build + typecheck + TS tests
 ```
 
-Expected: 63 contract tests, 14 SDK tests (5 run against anvil, skipped if anvil is missing), 29 CLI tests, all passing.
+Expected: 64 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil is missing), 32 CLI tests, all passing.
 
 ## Done
 
@@ -78,12 +78,16 @@ Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0
 
 Competitors (about 16 entries; scratch notes only): closest Track 1 rival is TriplePlayLabs/pharos-gasless (solid contract and CLI, live receipts via direct `willPay` calls that revert with a reason, water-level probes, per-block settlement reconciliation). No Track 1 entry has a self-sponsored 0x53 yet: everyone is below the water level. Gasket leads on rule depth (buckets, windows, strikes, Merkle, call-bound vouchers, EIP-1271), reason codes without revert, SponsorSim, and config sync.
 
-Plan, in order (not started):
-1. Make refusals leave on-chain proof for direct `willPay` calls (emit or revert with the reason), so boundary A gets real receipts from the assigned accounts even while our sponsor is below the water level.
-2. Compute the water level (W = M x G x P) in `status`, `preflight` and `verify` instead of inferring it from a failed estimate.
-3. `eth_call` runs with base fee 0 on Atlantic: simulate fee-dependent checks with `gasPrice = maxFeePerGas`.
-4. Attribution for several txs from one payer in a block, and for included refusals (sender pays, receipt still names the payer).
-5. Maybe: shared funding (`fund(bucketId)`) so protocols or communities can fund sponsorship for their own contracts through one sponsor; it spreads the water level across funders. The only expansion beyond builders with good evidence (VeChain MPP, Zyfi).
+Plan items 1 to 4 are **done** (2026-12-08):
+1. `verify` direct mode: below the water level, refusal probes are direct `willPay` calls whose receipts carry the `Refused` reason; new identity case A0 (C claims to be A, refused `WRONG_CALLER`). End to end on anvil: 7/7 steps pass with receipts.
+2. Preflight `funding` step and `status` line: W = M x G x P with M read live, G as the measured range; a passing gas estimate proves eligibility; pending withdrawals flagged.
+3. Fee-dependent simulations pass `gasPrice` (Atlantic's `eth_call` otherwise uses base fee 0).
+4. Two-sided attribution: sender's other txs in the block are solved out; payer's locked balance reconciled against all sponsor-paid txs naming it (a real FaucetSponsor tx reconciles to the wei); included refusals flagged.
+
+Next (needs the developer's yes, live transactions):
+- Withdraw the old sponsor's 0.065 PHRS (`requestWithdraw` of the full balance, claim after the unlock block), redeploy the fixed contract, then run `gasket verify --broadcast` (auto direct mode) with the throwaway accounts as an Atlantic rehearsal. A pays its own gas for direct calls (about 0.0001 PHRS each); C has 0.003.
+- With the assigned accounts: the same run, plus the official B control with `--control` once `sponsoredTarget(B)` and its function are known.
+Still open: 5. shared funding (`fund(bucketId)`).
 Not worth it now: web dashboard, USD caps, ERC-4337 layers, a sponsor marketplace.
 
 Facts learned: activation = the account exists in state (errcode 80004 before); a refused 0x53 can be included with status 0 and the sender pays; withdrawal is full-balance only, claimable after 256 blocks; reference app guess `0xd06db5794b87cb44e68ac9a17bcfba096badf32d` with `mint(uint256)` (unconfirmed, check against `sponsoredTarget(B)`). Sources are in the research agents' reports, summarised in RESEARCH.md where verified by us.
