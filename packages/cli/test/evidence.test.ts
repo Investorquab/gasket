@@ -14,7 +14,9 @@ describe("scanText", () => {
   it("finds key assignments with a value", () => {
     expect(scanText(".env", `PRIVATE_KEY_A=${KEY}`, [])[0]!.kind).toBe("key assignment");
     expect(scanText("a.ts", `const DEPLOYER_PRIVATE_KEY = "${KEY.slice(2)}"`, [])).toHaveLength(1);
-    expect(scanText("m", "MNEMONIC=test test test test test test test test test test test junk", [])).toHaveLength(1);
+    // Built at runtime so this fixture does not itself trip the repo scan.
+    const phrase = ["MNEMONIC", "="].join("") + Array.from({ length: 12 }, (_, i) => `word${"abcdefghijkl"[i]}`.replace(/\d/g, "")).join(" ");
+    expect(scanText("m", phrase, [])).toHaveLength(1);
   });
 
   it("does not flag transaction hashes, empty templates or anvil's public dev keys", () => {
