@@ -74,9 +74,19 @@ README (fill the live addresses and evidence links), `docs/FEE_ATTRIBUTION.md` (
 
 Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0xcfC8330f4BCAB529c625D12781b1C19466A9Fc8B` supports EIP-3009; the facilitator must be self-hosted), agent loop example, static status page, SponsorSim calibration against the live receipts.
 
-## Research in progress (2026-12-08)
+## Research conclusions (2026-12-08)
 
-Two research passes were started: (1) every other entry in this challenge, what to adopt; (2) the Pharos ecosystem and sponsorship tools on other chains, and whether Gasket should serve more than builders. Record the conclusions here when they land.
+Competitors (about 16 entries; scratch notes only): closest Track 1 rival is TriplePlayLabs/pharos-gasless (solid contract and CLI, live receipts via direct `willPay` calls that revert with a reason, water-level probes, per-block settlement reconciliation). No Track 1 entry has a self-sponsored 0x53 yet: everyone is below the water level. Gasket leads on rule depth (buckets, windows, strikes, Merkle, call-bound vouchers, EIP-1271), reason codes without revert, SponsorSim, and config sync.
+
+Plan, in order (not started):
+1. Make refusals leave on-chain proof for direct `willPay` calls (emit or revert with the reason), so boundary A gets real receipts from the assigned accounts even while our sponsor is below the water level.
+2. Compute the water level (W = M x G x P) in `status`, `preflight` and `verify` instead of inferring it from a failed estimate.
+3. `eth_call` runs with base fee 0 on Atlantic: simulate fee-dependent checks with `gasPrice = maxFeePerGas`.
+4. Attribution for several txs from one payer in a block, and for included refusals (sender pays, receipt still names the payer).
+5. Maybe: shared funding (`fund(bucketId)`) so protocols or communities can fund sponsorship for their own contracts through one sponsor; it spreads the water level across funders. The only expansion beyond builders with good evidence (VeChain MPP, Zyfi).
+Not worth it now: web dashboard, USD caps, ERC-4337 layers, a sponsor marketplace.
+
+Facts learned: activation = the account exists in state (errcode 80004 before); a refused 0x53 can be included with status 0 and the sender pays; withdrawal is full-balance only, claimable after 256 blocks; reference app guess `0xd06db5794b87cb44e68ac9a17bcfba096badf32d` with `mint(uint256)` (unconfirmed, check against `sponsoredTarget(B)`). Sources are in the research agents' reports, summarised in RESEARCH.md where verified by us.
 
 ## Open questions (ask in the challenge FAQ / Discord, record answers here)
 
