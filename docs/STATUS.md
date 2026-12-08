@@ -11,7 +11,7 @@ pnpm install          # once (pnpm 11; Node 22)
 pnpm check            # forge build + forge test + SDK build + typecheck + TS tests
 ```
 
-Expected: 63 contract tests, 14 SDK tests (5 run against anvil, skipped if anvil is missing), 21 CLI tests, all passing.
+Expected: 63 contract tests, 14 SDK tests (5 run against anvil, skipped if anvil is missing), 29 CLI tests, all passing.
 
 ## Done
 
@@ -28,6 +28,7 @@ Expected: 63 contract tests, 14 SDK tests (5 run against anvil, skipped if anvil
 | SDK: preflight, attribute, sendSponsored, vouchers, reason codes | `packages/sdk/src/` | anvil test: voucher digest equals the contract's; preflight reports the contract's reason; reasons match the Solidity enum |
 | CLI: init, deploy, fund, status, check-account, preflight, send, voucher, attribute | `packages/cli/src/` | `gasket attribute` verified live on a real Atlantic 0x53 |
 | `gasket verify [--broadcast] [--control]`: the boundary runner (A1-A3b, B1, B2a-d, CTL1, CTL2) | `packages/cli/src/verify.ts` | 10 unit tests; dry run against the real contracts on anvil (deployed with `gasket deploy --broadcast`): every prediction matches its reason code in OPEN and VOUCHER mode |
+| `gasket configure [--broadcast]`: syncs caps, call rules, buckets and members, ack targets, signer and access mode from `gasket.config.json`; revokes removed entries using the applied record in `contracts/deployments/`; `deploy` uses the same path | `packages/cli/src/sync.ts` | 8 planner tests; end to end on anvil (deploy, edit, sync, no-op rerun); live sponsor's record written with no changes needed |
 | `gasket evidence [run-*]`: secret scan, then `evidence/run-*/` with `SUBMISSION_PROOF.md` | `packages/cli/src/evidence.ts` | 7 unit tests; scan of all 463 tracked files is clean; refuses a planted key |
 
 ## Live state (2026-12-08, rehearsal with throwaway wallets)
@@ -71,7 +72,13 @@ README (fill the live addresses and evidence links), `docs/FEE_ATTRIBUTION.md` (
 
 Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0xcfC8330f4BCAB529c625D12781b1C19466A9Fc8B` supports EIP-3009; the facilitator must be self-hosted), agent loop example, static status page, SponsorSim calibration against the live receipts.
 
+## Research in progress (2026-12-08)
+
+Two research passes were started: (1) every other entry in this challenge, what to adopt; (2) the Pharos ecosystem and sponsorship tools on other chains, and whether Gasket should serve more than builders. Record the conclusions here when they land.
+
 ## Open questions (ask in the challenge FAQ / Discord, record answers here)
+
+- **Asked 2026-12-08 (developer posted it):** the water level formula, PHRS for self-deployed sponsors, whether TargetedSponsor evidence is acceptable instead, and the reference app function.
 
 - **Activation:** a confirmed sponsored tx came from a nonce-0 address, so "activated = nonce > 0" may be wrong. How is activation checked?
 - **Version:** Atlantic runs v19 since 2026-12-02; the campaign baseline is v18.0. Any sponsorship behaviour change?
