@@ -384,7 +384,12 @@ function printAttribution(a: Awaited<ReturnType<typeof attribute>>) {
   console.log(`  tx ${txUrl(a.hash)}`);
   console.log(`  type ${a.type}, status ${a.status}, gasUsed ${a.gasUsed}, price ${gwei(a.effectiveGasPrice)}, fee ${phrs(a.fee)}`);
   if (a.senderGasDelta !== undefined) console.log(`  sender gas paid: ${phrs(a.senderGasDelta)}`);
-  console.log(`  paid by: ${a.paidBy}${a.payerField ? ` (payer ${a.payerField})` : ""}`);
+  console.log(`  paid by: ${a.paidBy}${a.payerField ? ` (payer ${a.payerField})` : ""}${a.refusedIncluded ? "  [refused but included: the sender paid]" : ""}`);
+  if (a.payerCheck) {
+    const p = a.payerCheck;
+    const verdict = p.reconciled === true ? "reconciled" : p.reconciled === false ? "MISMATCH" : "undecided";
+    console.log(`  payer check (block ${a.blockNumber}): locked ${p.lockedBefore} -> ${p.lockedAfter} (drop ${p.drop}), sponsor-paid fees ${p.sponsorPaidTotal} over ${p.txs.length} tx(s): ${verdict}`);
+  }
   for (const e of a.sponsorEvents) console.log(`  event ${e.name} ${json(e.args).replace(/\s+/g, " ")}`);
   for (const n of a.notes) console.log(`  note: ${n}`);
 }
