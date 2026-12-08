@@ -28,6 +28,7 @@ import {
 } from "viem";
 import { gasketAbi, registryAbi, sponsorAbi } from "./abi.js";
 import { ATLANTIC, GAS_BUFFER_BPS } from "./constants.js";
+import { type Funding, sponsorFunding } from "./funding.js";
 import { type ReasonInfo, reasonOf } from "./reasons.js";
 
 export interface PreflightInput {
@@ -50,7 +51,7 @@ export interface PreflightInput {
 export type StepStatus = "pass" | "fail" | "skip";
 
 export interface PreflightStep {
-  name: "account" | "target" | "gas" | "fee" | "sponsor" | "budget";
+  name: "account" | "target" | "gas" | "fee" | "funding" | "sponsor" | "budget";
   status: StepStatus;
   detail: string;
 }
@@ -71,6 +72,32 @@ export interface PreflightResult {
   remainingBudget?: bigint;
   /** The payer's gas price cap in the SponsorRegistry, when readable. */
   payerMaxGasPrice?: bigint;
+  /** The payer's water level and withdrawal state, when readable. */
+  funding?: Funding;
+}
+
+/** Gas for simulating the target call: the spec's willPay cap, generous for any single call. */
+const SIM_GAS = 20_000_000n;
+
+/**
+ * eth_call at a real fee. Without a gas price, Atlantic runs eth_call with base fee 0, so a sponsor that charges
+ * gasLimit x min(maxFee, baseFee + priorityFee) charges nothing and may approve what it would refuse for real
+ * (checked on the FaucetSponsor, 2026-12-08). Passing gasPrice gives the real base fee. The sender's balance is
+ * raised for this call only (state override), so a sponsored sender with no PHRS can still be simulated.
+ */
+export async function callAtFee(
+  client: PublicClient,
+  a: { from: Address; to: Address; data: Hex; value: bigint; gas: bigint; gasPrice: bigint },
+): Promise<Hex> {
+  const balance = await client.getBalance({ address: a.from });
+  return (await client.request({
+    method: "eth_call",
+    params: [
+      { from: a.from, to: a.to, data: a.data, value: numberToHex(a.value), gas: numberToHex(a.gas), gasPrice: numberToHex(a.gasPrice) },
+      "latest",
+      { [a.from]: { balance: numberToHex(balance + a.gas * a.gasPrice + a.value) } },
+    ] as never,
+  } as never)) as Hex;
 }
 
 export function buildContext(args: {
@@ -124,10 +151,16 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
       `Atlantic); the sponsor check below is what decides.`,
   });
 
-  // 2. target simulation
+  // Sponsored txs on Atlantic pay the base fee (1 gwei), while eth_gasPrice suggests 10 gwei. The node refuses a
+  // 0x53 priced above its sponsor cap (TX_SPONSOR_GASPRICE_TOO_HIGH, seen 2026-12-08), and real sponsored txs
+  // use maxFeePerGas = base fee, so that is the default. eth_gasPrice is only the fallback.
+  const maxFeePerGas = input.maxFeePerGas ?? (await client.getBlock()).baseFeePerGas ?? (await client.getGasPrice());
+  const maxPriorityFeePerGas = input.maxPriorityFeePerGas ?? 0n;
+
+  // 2. target simulation (at the real fee: see callAtFee)
   let targetOk = true;
   try {
-    await client.call({ account: input.sender, to: input.to, data: input.data, value });
+    await callAtFee(client, { from: input.sender, to: input.to, data: input.data, value, gas: SIM_GAS, gasPrice: maxFeePerGas });
     steps.push({ name: "target", status: "pass", detail: "the call simulates without reverting" });
   } catch (e) {
     targetOk = false;
@@ -138,12 +171,7 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
     });
   }
 
-  // 3. fees and gas
-  // Sponsored txs on Atlantic pay the base fee (1 gwei), while eth_gasPrice suggests 10 gwei. The node refuses a
-  // 0x53 priced above its sponsor cap (TX_SPONSOR_GASPRICE_TOO_HIGH, seen 2026-12-08), and real sponsored txs
-  // use maxFeePerGas = base fee, so that is the default. eth_gasPrice is only the fallback.
-  const maxFeePerGas = input.maxFeePerGas ?? (await client.getBlock()).baseFeePerGas ?? (await client.getGasPrice());
-  const maxPriorityFeePerGas = input.maxPriorityFeePerGas ?? 0n;
+  // 3. gas
   let gasLimit = input.gasLimit ?? 0n;
   let estimatedGas: bigint | undefined;
   if (input.gasLimit === undefined) {
@@ -176,10 +204,10 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
 
   // 3b. the payer's gas price cap in the registry (the node checks this before willPay)
   let payerMaxGasPrice: bigint | undefined;
+  const registry =
+    input.registry ??
+    (await client.readContract({ address: input.payer, abi: gasketAbi, functionName: "registry" }).catch(() => ATLANTIC.sponsorRegistry));
   try {
-    const registry =
-      input.registry ??
-      (await client.readContract({ address: input.payer, abi: gasketAbi, functionName: "registry" }).catch(() => ATLANTIC.sponsorRegistry));
     payerMaxGasPrice = await client.readContract({ address: registry, abi: registryAbi, functionName: "maxGasPriceOf", args: [input.payer] });
     const ok = maxFeePerGas <= payerMaxGasPrice;
     steps.push({
@@ -195,6 +223,20 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
     steps.push({ name: "fee", status: "skip", detail: "the payer's registry gas price cap is not readable here" });
   }
 
+  // 3c. funding: the water level and pending withdrawals (the node checks these before willPay too)
+  let funding: Funding | undefined;
+  try {
+    funding = await sponsorFunding(client, input.payer, registry);
+    // Inside the computed range, a successful gas estimate with this payer proves it is above its water level.
+    if (funding.verdict === "unknown" && estimatedGas !== undefined) {
+      funding = { ...funding, verdict: "eligible", detail: `${funding.detail.replace(/: inside the range.*$/, "")}: eligible (the gas estimate with this payer passed)` };
+    }
+    const status = funding.verdict === "eligible" ? "pass" : funding.verdict === "unknown" ? "skip" : "fail";
+    steps.push({ name: "funding", status, detail: funding.detail });
+  } catch {
+    steps.push({ name: "funding", status: "skip", detail: "the payer's registry funding is not readable here" });
+  }
+
   // 4. sponsor approval
   const ctx = buildContext({ chainId, sender: input.sender, nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas, to: input.to, value, data: input.data, payerData });
   let isGasket = false;
@@ -208,12 +250,15 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
     steps.push({ name: "sponsor", status: approved ? "pass" : "fail", detail: approved ? "Gasket sponsor approves" : `${reason.code} (${reason.rule}): ${reason.message}` });
   } catch {
     try {
-      const res = await client.call({
-        account: input.sender,
+      const data = await callAtFee(client, {
+        from: input.sender,
         to: input.payer,
         data: encodeFunctionData({ abi: sponsorAbi, functionName: "willPay", args: [ctx] }),
+        value: 0n,
+        gas: gasLimit,
+        gasPrice: maxFeePerGas,
       });
-      sponsorOk = res.data ? decodeFunctionResult({ abi: sponsorAbi, functionName: "willPay", data: res.data }) : false;
+      sponsorOk = data && data !== "0x" ? decodeFunctionResult({ abi: sponsorAbi, functionName: "willPay", data }) : false;
       steps.push({ name: "sponsor", status: sponsorOk ? "pass" : "fail", detail: sponsorOk ? "willPay approves (eth_call from the sender)" : "willPay refuses (eth_call from the sender)" });
     } catch (e) {
       steps.push({ name: "sponsor", status: "fail", detail: `willPay reverted (${revertText(e)})` });
@@ -234,5 +279,5 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   }
 
   const ok = steps.every((s) => s.status !== "fail") && sponsorOk && targetOk;
-  return { ok, steps, reason, isGasket, nonce, gasLimit, estimatedGas, maxFeePerGas, maxPriorityFeePerGas, reservation, remainingBudget, payerMaxGasPrice };
+  return { ok, steps, reason, isGasket, nonce, gasLimit, estimatedGas, maxFeePerGas, maxPriorityFeePerGas, reservation, remainingBudget, payerMaxGasPrice, funding };
 }

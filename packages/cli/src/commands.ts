@@ -18,6 +18,7 @@ import {
   registryAbi,
   sendSponsored,
   signVoucher,
+  sponsorFunding,
   txUrl,
   voucherFor,
 } from "@gasket/sdk";
@@ -282,12 +283,14 @@ export async function status(ctx: Ctx, flags: Flags) {
   const buckets = await Promise.all(
     ctx.cfg.buckets.map(async (b) => ({ id: b.id, state: await read<readonly [bigint, bigint, bigint]>("buckets", [b.id]) })),
   );
-  const out = { sponsor, owner, paused, accessMode: ["OPEN", "VOUCHER", "MERKLE"][mode], voucherSigner: signer, locked, globalSpent, config: cfg, buckets };
+  const funding = await sponsorFunding(ctx.pub, sponsor, ctx.cfg.registry);
+  const out = { sponsor, owner, paused, accessMode: ["OPEN", "VOUCHER", "MERKLE"][mode], voucherSigner: signer, locked, globalSpent, config: cfg, buckets, funding };
   if (flags.json) return console.log(json(out));
   console.log(`Sponsor ${sponsor}  owner ${owner}  ${paused ? "PAUSED" : "active"}  access ${out.accessMode}`);
   console.log(`  locked in registry: ${phrs(locked)}   global spent this period: ${phrs(globalSpent)}`);
   console.log(`  caps: gas ${cfg[1]}, fee ${gwei(cfg[2] as bigint)}, period ${cfg[0]}s, strikes ${cfg[6]} (cool-off ${cfg[7]}s)`);
   for (const b of buckets) console.log(`  bucket ${b.id}: budget ${phrs(b.state[0])}, spent ${phrs(b.state[1])} in period ${b.state[2]}`);
+  console.log(`  funding: ${funding.verdict.toUpperCase()}: ${funding.detail}`);
 }
 
 export async function checkAccount(ctx: Ctx, who: string | undefined) {

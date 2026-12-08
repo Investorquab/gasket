@@ -281,7 +281,13 @@ export function predictionOf(p: Probe, pf: PreflightResult): { predicted: Expect
   const sponsorOk = pf.steps.find((s) => s.name === "sponsor")?.status === "pass";
   const targetOk = pf.steps.find((s) => s.name === "target")?.status === "pass";
   const budgetOk = pf.steps.find((s) => s.name === "budget")?.status !== "fail";
-  // The node refuses a sponsor whose locked balance is below its water level; it shows in the gas estimate.
+  // The node refuses a payer that is below its water level or has a withdrawal pending (computed, or seen in the
+  // gas estimate when the computed range is inconclusive).
+  const funding = pf.steps.find((s) => s.name === "funding");
+  if (funding?.status === "fail") {
+    const why = pf.funding?.verdict === "withdrawal-pending" ? "SPONSOR_WITHDRAWAL_PENDING" : pf.funding?.verdict === "no-gas-price-cap" ? "GASPRICE_OVER_REGISTRY_CAP" : "SPONSOR_BELOW_WATER_LEVEL";
+    return { predicted: "refused", reason: why };
+  }
   if (/WATER_LEVEL/.test(pf.steps.find((s) => s.name === "gas")?.detail ?? "")) return { predicted: "refused", reason: "SPONSOR_BELOW_WATER_LEVEL" };
   // The node checks the payer's registry gas price cap before willPay: over it, nothing else matters.
   if (pf.steps.find((s) => s.name === "fee")?.status === "fail") return { predicted: "refused", reason: "GASPRICE_OVER_REGISTRY_CAP" };

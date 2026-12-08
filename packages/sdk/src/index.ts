@@ -6,3 +6,4 @@ export * from "./voucher.js";
 export * from "./preflight.js";
 export * from "./attribute.js";
 export * from "./send.js";
+export * from "./funding.js";

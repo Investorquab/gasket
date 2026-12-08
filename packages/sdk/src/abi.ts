@@ -11,6 +11,7 @@ export const registryAbi = parseAbi([
   "function lockFor(address sponsor) payable",
   "function lockedBalanceOf(address sponsor) view returns (uint256)",
   "function maxGasPriceOf(address sponsor) view returns (uint256)",
+  "function withdrawalOf(address sponsor) view returns (uint256 amount, uint256 unlockBlock)",
 ]);
 
 /** GasketSponsor: the parts the SDK and CLI read and write. */
