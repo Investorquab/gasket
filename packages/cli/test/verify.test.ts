@@ -78,11 +78,14 @@ describe("outcomes", () => {
       "insufficient funds for gas * price + value",
       "transaction underpriced",
       "The request took too long to respond (timed out)",
+      "cu limit exceeded; Request too fast per second. Please visit https://zan.top/ and register to unlock more.",
       undefined,
     ]) {
       expect(outcomeOf({ broadcast: true, rejectedByNode: true, error })).toBe("rpc-error");
     }
     expect(meets("refused", "rpc-error")).toBe(false);
+    // A failed direct willPay send is always an RPC error, whatever the message says.
+    expect(outcomeOf({ broadcast: true, rpcError: true, error: "anything at all" })).toBe("rpc-error");
   });
 
   it("accepts a refusal shown either way, and nothing else", () => {

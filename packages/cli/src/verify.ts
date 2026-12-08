@@ -293,10 +293,11 @@ export type Outcome =
  * version counted as a sponsor refusal.
  */
 const NOT_A_SPONSOR_DECISION =
-  /GASPRICE|WATER_LEVEL|gas price|underpriced|nonce|insufficient|intrinsic|not a valid request|invalid (params|request|argument)|exceeds block gas|rate limit|too many requests|timeout|timed out|fetch failed|ECONN/i;
+  /GASPRICE|WATER_LEVEL|gas price|underpriced|nonce|insufficient|intrinsic|not a valid request|invalid (params|request|argument)|exceeds block gas|rate limit|too many requests|too fast|cu limit|429|timeout|timed out|fetch failed|ECONN/i;
 
-export function outcomeOf(res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution" | "error">): Outcome {
+export function outcomeOf(res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution" | "error"> & { rpcError?: boolean }): Outcome {
   if (!res.broadcast) return "not-sent";
+  if (res.rpcError) return "rpc-error";
   if (res.rejectedByNode) return NOT_A_SPONSOR_DECISION.test(res.error ?? "") || !res.error ? "rpc-error" : "rejected-by-node";
   const a = res.attribution;
   if (!a) return "unknown";
@@ -523,7 +524,7 @@ async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepReco
   }
 
   rec.remainingBefore = await remainingOf(ctx);
-  let res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution" | "hash" | "error">;
+  let res: Pick<SendResult, "broadcast" | "rejectedByNode" | "attribution" | "hash" | "error"> & { rpcError?: boolean };
   if (p.kind === "direct-willpay") {
     const w = ctx.wallet(p.from);
     const chainId = BigInt(ctx.cfg.chainId);
@@ -534,7 +535,9 @@ async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepReco
       await ctx.pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
       res = { broadcast: true, hash, attribution: await attribute(ctx.pub, hash) };
     } catch (e) {
-      res = { broadcast: true, rejectedByNode: true, error: nodeMessage(e) };
+      // A direct willPay call is a normal tx: a refusal returns false inside it, so a send error is never the
+      // sponsor's decision (the first Atlantic rehearsal counted a rate limit as a refusal here).
+      res = { broadcast: true, rpcError: true, error: nodeMessage(e) };
     }
   } else {
     res = await sendSponsored(ctx.pub, account, { to, data, value: p.value, payer, payerData, gasLimit, force: mayForce });
@@ -590,6 +593,8 @@ export function checksFor(p: Probe, rec: Pick<StepRecord, "outcome" | "remaining
 
 // ---- the command ------------------------------------------------------------------------------------
 
+const PACE_MS = 3_000;
+
 export async function verify(ctx: Ctx, flags: Flags) {
   const broadcast = Boolean(flags.broadcast);
   const officialControl = Boolean(flags.control);
@@ -637,6 +642,8 @@ export async function verify(ctx: Ctx, flags: Flags) {
     }
     steps.push(rec);
     printStep(rec, broadcast);
+    // Pace live runs: the public RPC refuses bursts (HTTP 429).
+    if (broadcast) await new Promise((r) => setTimeout(r, PACE_MS));
     // A broken step before the B control means the run is not clean: stop before B spends anything.
     if (broadcast && rec.pass === false && plan.slice(plan.indexOf(p) + 1).some((q) => q.from === "B")) {
       console.log("\nStopping: a step failed, so Account B sends nothing in this run.");
