@@ -26,6 +26,7 @@ import {
   registryAbi,
   sendSponsored,
   signVoucher,
+  sponsorFunding,
   txUrl,
   voucherFor,
 } from "@gasket/sdk";
@@ -55,6 +56,8 @@ export interface Probe {
   args: string[];
   /** Attach a voucher issued for this role (the spoof case attaches A's voucher to C's transaction). */
   voucherFor?: Role;
+  /** Direct calls only: put this role's address in ctx.sender while another account calls (identity spoof). */
+  spoofSender?: Role;
   /** Send with gasLimit = the sponsor's maxGasLimit + 1. */
   overGasCap?: boolean;
   value?: bigint;
@@ -73,6 +76,12 @@ export interface PlanOptions {
   control: GasketConfig["control"];
   /** Include the official TargetedSponsor control (needs --control). */
   officialControl: boolean;
+  /**
+   * Direct mode: send the refusal probes as normal transactions calling willPay (the sender pays its own gas).
+   * Used when the sponsor cannot be used for 0x53 (below the water level): the Refused event with the reason
+   * code is still written on-chain. Steps that need a real 0x53 are left out.
+   */
+  direct?: boolean;
 }
 
 export function buildPlan(o: PlanOptions): Probe[] {
@@ -218,6 +227,33 @@ export function buildPlan(o: PlanOptions): Probe[] {
       force: false,
     },
   ];
+  // A0 exists in both modes: a 0x53 cannot carry a spoofed sender (the node fills ctx.sender from the signature),
+  // so the spoof is only expressible as a direct call, and the sponsor must refuse it as WRONG_CALLER.
+  plan.unshift({
+    id: "A0",
+    boundary: "A",
+    title: "C calls willPay directly, claiming to be A (ctx.sender = A)",
+    from: "C",
+    kind: "direct-willpay",
+    ...counter,
+    args: ["1"],
+    spoofSender: "A",
+    voucherFor: self("A"),
+    expect: "refused",
+    expectReason: "WRONG_CALLER",
+    force: true,
+  });
+  if (o.direct) {
+    const needs0x53 = new Set(["B1", "B2a", "B2d", "CTL1"]);
+    for (let i = plan.length - 1; i >= 0; i--) {
+      const p = plan[i]!;
+      if (needs0x53.has(p.id)) plan.splice(i, 1);
+      else if (p.kind === "sponsored" && p.payer === "gasket") {
+        p.kind = "direct-willpay";
+        p.note = [p.note, "sent as a direct willPay call: the Refused event records the reason on-chain"].filter(Boolean).join("; ");
+      }
+    }
+  }
   if (o.defaultBucket !== 0) {
     for (const p of plan) if (p.from === "C" && p.expectReason === "NO_BUCKET") p.note = "defaultBucket is set: C may be approved. Set defaultBucket to 0 for this test.";
   }
@@ -281,6 +317,13 @@ export function predictionOf(p: Probe, pf: PreflightResult): { predicted: Expect
   const sponsorOk = pf.steps.find((s) => s.name === "sponsor")?.status === "pass";
   const targetOk = pf.steps.find((s) => s.name === "target")?.status === "pass";
   const budgetOk = pf.steps.find((s) => s.name === "budget")?.status !== "fail";
+  // A direct willPay call is a normal transaction: the node's sponsor checks (water level, gas price cap) do not
+  // apply, only the sponsor's own rules. A spoofed sender is refused before any rule (WRONG_CALLER).
+  if (p.kind === "direct-willpay") {
+    if (p.spoofSender) return { predicted: "refused", reason: "WRONG_CALLER" };
+    const reason = pf.reason && pf.reason.code !== "OK" ? pf.reason.code : budgetOk ? undefined : "BUCKET_EMPTY";
+    return sponsorOk && budgetOk ? { predicted: "self-paid" } : { predicted: "refused", reason };
+  }
   // The node refuses a payer that is below its water level or has a withdrawal pending (computed, or seen in the
   // gas estimate when the computed range is inconclusive).
   const funding = pf.steps.find((s) => s.name === "funding");
@@ -293,7 +336,6 @@ export function predictionOf(p: Probe, pf: PreflightResult): { predicted: Expect
   if (pf.steps.find((s) => s.name === "fee")?.status === "fail") return { predicted: "refused", reason: "GASPRICE_OVER_REGISTRY_CAP" };
   const reason = pf.reason && pf.reason.code !== "OK" ? pf.reason.code : budgetOk ? undefined : "BUCKET_EMPTY";
   if (!sponsorOk || !budgetOk) return { predicted: "refused", reason };
-  if (p.kind === "direct-willpay") return { predicted: "self-paid" };
   return { predicted: targetOk ? "sponsored-success" : "sponsored-revert" };
 }
 
@@ -374,6 +416,7 @@ async function remainingOf(ctx: Ctx): Promise<Partial<Record<Role, bigint>>> {
 // ---- one step ---------------------------------------------------------------------------------------
 
 export interface StepRecord {
+  kind: Probe["kind"];
   id: string;
   boundary: Probe["boundary"];
   title: string;
@@ -442,6 +485,7 @@ async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepReco
 
   const rec: StepRecord = {
     id: p.id,
+    kind: p.kind,
     boundary: p.boundary,
     title: p.title,
     account: p.from,
@@ -483,7 +527,8 @@ async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepReco
   if (p.kind === "direct-willpay") {
     const w = ctx.wallet(p.from);
     const chainId = BigInt(ctx.cfg.chainId);
-    const wpCtx = buildContext({ chainId, sender: account.address, nonce: pf.nonce, gasLimit: pf.gasLimit, maxFeePerGas: pf.maxFeePerGas, maxPriorityFeePerGas: pf.maxPriorityFeePerGas, to, value: 0n, data, payerData: payerData ?? "0x" });
+    const ctxSender = p.spoofSender ? ctx.account(p.spoofSender).address : account.address;
+    const wpCtx = buildContext({ chainId, sender: ctxSender, nonce: pf.nonce, gasLimit: pf.gasLimit, maxFeePerGas: pf.maxFeePerGas, maxPriorityFeePerGas: pf.maxPriorityFeePerGas, to, value: p.value ?? 0n, data, payerData: payerData ?? "0x" });
     try {
       const hash = await w.writeContract({ address: payer, abi: gasketAbi, functionName: "willPay", args: [wpCtx], account: w.account!, chain: ctx.chain });
       await ctx.pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
@@ -522,6 +567,12 @@ export function checksFor(p: Probe, rec: Pick<StepRecord, "outcome" | "remaining
     checks.push({ name: "A untouched", pass: same("A"), detail: `A remaining ${before.A} -> ${after.A}` });
     const sponsored = rec.attribution?.sponsorEvents.some((e) => e.name === "Sponsored") ?? false;
     checks.push({ name: "no approval", pass: !sponsored, detail: sponsored ? "a Sponsored event was emitted" : "no Sponsored event" });
+    // A direct call's receipt carries the sponsor's Refused event: the reason must be the expected one.
+    if (p.kind === "direct-willpay" && p.expectReason && rec.attribution) {
+      const refused = rec.attribution.sponsorEvents.find((e) => e.name === "Refused");
+      const code = refused?.args.reasonCode as string | undefined;
+      checks.push({ name: "reason on chain", pass: code === p.expectReason, detail: `Refused event reason ${code ?? "missing"}, expected ${p.expectReason}` });
+    }
   } else if (p.payer === "gasket") {
     const b = before[p.from];
     const a = after[p.from];
@@ -529,6 +580,8 @@ export function checksFor(p: Probe, rec: Pick<StepRecord, "outcome" | "remaining
     checks.push({ name: "sender bucket charged", pass: dropped, detail: `${p.from} remaining ${b} -> ${a}` });
   }
   if (p.expect === "self-paid" && rec.attribution) {
+    const approved = rec.attribution.sponsorEvents.some((e) => e.name === "Sponsored");
+    checks.push({ name: "approved on chain", pass: approved, detail: approved ? "Sponsored event in the receipt" : "no Sponsored event" });
     const paid = rec.attribution.senderGasDelta;
     checks.push({ name: "sender paid its gas", pass: paid === rec.attribution.fee, detail: `sender paid ${paid}, fee ${rec.attribution.fee}` });
   }
@@ -544,15 +597,27 @@ export async function verify(ctx: Ctx, flags: Flags) {
   for (const r of ["A", "B", "C"] as Role[]) if (!ctx.hasRole(r)) throw new Error(`verify needs PRIVATE_KEY_${r} in .env`);
   if (ctx.cfg.accessMode === "VOUCHER" && !ctx.hasRole("SIGNER")) throw new Error("accessMode is VOUCHER: verify needs VOUCHER_SIGNER_PRIVATE_KEY");
 
+  // Mode: real 0x53s when the sponsor can be used; otherwise direct willPay calls, which still record each
+  // refusal reason on-chain. --direct and --sponsored force a mode.
+  const funding = await sponsorFunding(ctx.pub, ctx.sponsor(), ctx.cfg.registry);
+  const direct = flags.direct ? true : flags.sponsored ? false : funding.verdict !== "eligible" && funding.verdict !== "unknown";
   const plan = buildPlan({
     accessMode: ctx.cfg.accessMode,
     defaultBucket: ctx.cfg.defaultBucket,
     hasSigner: ctx.hasRole("SIGNER"),
     control: ctx.cfg.control,
     officialControl: officialControl || !broadcast,
+    direct,
   });
 
   console.log(`gasket verify (${broadcast ? "BROADCAST" : "dry run"}) on chain ${ctx.cfg.chainId}, sponsor ${ctx.sponsor()}`);
+  console.log(`  sponsor funding: ${funding.verdict}. ${funding.detail}`);
+  console.log(
+    direct
+      ? "  mode: DIRECT willPay calls (the sponsor cannot take 0x53 now). Refusals are recorded on-chain by the Refused event;\n" +
+        "        steps that need a real 0x53 (B1, B2a, B2d, CTL1) are left out. Fund the sponsor to the water level for the full run."
+      : "  mode: sponsored 0x53 transactions",
+  );
   const before = await snapshot(ctx);
   for (const a of before.accounts) console.log(`  ${a.role} ${a.address}  balance ${phrs(a.balance)}  bucket ${a.bucket || "none"}  remaining ${phrs(a.remaining ?? 0n)}`);
   console.log(`  sponsor locked ${phrs(before.sponsor.lockedInRegistry)}; official target for B: ${before.official?.targetOfB ?? "unknown"}\n`);
@@ -564,7 +629,7 @@ export async function verify(ctx: Ctx, flags: Flags) {
       rec = await runStep(ctx, p, broadcast);
     } catch (e) {
       rec = {
-        id: p.id, boundary: p.boundary, title: p.title, account: p.from, sender: ctx.account(p.from).address,
+        id: p.id, kind: p.kind, boundary: p.boundary, title: p.title, account: p.from, sender: ctx.account(p.from).address,
         payer: p.payer === "gasket" ? ctx.sponsor() : ATLANTIC.targetedSponsor, expected: p.expect, expectedReason: p.expectReason,
         predicted: "refused", predictionMatches: false, sent: false, checks: [], pass: false,
         error: e instanceof Error ? e.message : String(e),

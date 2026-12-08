@@ -7,7 +7,7 @@ const base = { defaultBucket: 0, hasSigner: true, control: { signature: "increme
 describe("buildPlan", () => {
   it("covers boundary A and B, then B's controls, with the official control last", () => {
     const plan = buildPlan({ ...base, accessMode: "OPEN", officialControl: true });
-    expect(plan.map((p) => p.id)).toEqual(["A1", "A2", "A3a", "A3b", "B1", "B2a", "B2b", "B2c", "B2d", "CTL1", "CTL2"]);
+    expect(plan.map((p) => p.id)).toEqual(["A0", "A1", "A2", "A3a", "A3b", "B1", "B2a", "B2b", "B2c", "B2d", "CTL1", "CTL2"]);
     expect(plan.at(-1)!.payer).toBe("targeted");
     expect(plan.filter((p) => p.payer === "targeted")).toHaveLength(1);
   });
@@ -130,8 +130,36 @@ describe("checksFor", () => {
       outcome: "sender-paid",
       remainingBefore: { A: 10n, B: 10n },
       remainingAfter: { A: 8n, B: 10n },
-      attribution: attr({ type: "0x2", paidBy: "sender", senderGasDelta: 50_000n }),
+      attribution: attr({ type: "0x2", paidBy: "sender", senderGasDelta: 50_000n, sponsorEvents: [{ name: "Sponsored", args: {} }] }),
     });
     expect(paid.every((c) => c.pass)).toBe(true);
   });
 });
+
+describe("direct mode (sponsor below the water level)", () => {
+  const plan = buildPlan({ ...base, accessMode: "OPEN", officialControl: true, direct: true });
+  const by = (id: string) => plan.find((p) => p.id === id);
+
+  it("keeps the A cases and C's refusal as direct calls, and leaves out what needs a real 0x53", () => {
+    expect(plan.map((p) => p.id)).toEqual(["A0", "A1", "A2", "A3a", "A3b", "B2b", "B2c", "CTL2"]);
+    for (const id of ["A0", "A1", "A2", "A3a", "A3b", "B2b", "B2c"]) expect(by(id)!.kind).toBe("direct-willpay");
+    expect(by("CTL2")!.kind).toBe("sponsored"); // the official control uses the funded TargetedSponsor
+  });
+
+  it("A0 spoofs the sender and expects WRONG_CALLER", () => {
+    expect(by("A0")).toMatchObject({ from: "C", spoofSender: "A", expect: "refused", expectReason: "WRONG_CALLER" });
+  });
+
+  it("requires the Refused event to carry the expected reason", () => {
+    const run = (reasonCode: string) =>
+      checksFor(by("A2")!, {
+        outcome: "sender-paid",
+        remainingBefore: { A: 1n, B: 1n },
+        remainingAfter: { A: 1n, B: 1n },
+        attribution: attr({ type: "0x2", paidBy: "sender", senderGasDelta: 50_000n, sponsorEvents: [{ name: "Refused", args: { reasonCode } }] }),
+      }).find((c) => c.name === "reason on chain")!.pass;
+    expect(run("TARGET_NOT_ALLOWED")).toBe(true);
+    expect(run("NO_BUCKET")).toBe(false);
+  });
+});
+

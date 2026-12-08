@@ -39,10 +39,13 @@ Usage: gasket <command> [args] [--flags]
   voucher issue [args] [--for $A] [--to counter] [--sig ...]
                                         sign a voucher bound to one call (needs VOUCHER_SIGNER_PRIVATE_KEY)
   attribute <txHash> [--json]           who paid: type, receipt, sender balances, sponsor events
-  verify [--broadcast] [--control]      the boundary runner: A (identity, call isolation), B (fee attribution,
+  verify [--broadcast] [--control] [--direct|--sponsored]
+                                        the boundary runner: A (identity, call isolation), B (fee attribution,
                                         quota), then B's clean control. Dry run predicts every step for free;
                                         --broadcast sends them on your own sponsor and writes reports/run-*/;
-                                        --control also sends the official TargetedSponsor control, last
+                                        --control also sends the official TargetedSponsor control, last.
+                                        Below the water level it uses direct willPay calls (refusals still
+                                        leave their reason on-chain); --direct / --sponsored force a mode
   evidence [run-<id>] [--force]         secret-scan a reviewed run and write evidence/run-*/ with
                                         SUBMISSION_PROOF.md (default: the latest run in reports/)
 
@@ -59,7 +62,7 @@ export function parseArgs(argv: string[]): { cmd: string; positional: string[]; 
     if (a.startsWith("--")) {
       const key = a.slice(2);
       const next = rest[i + 1];
-      if (next !== undefined && !next.startsWith("--") && !["broadcast", "force", "json", "voucher", "control"].includes(key)) {
+      if (next !== undefined && !next.startsWith("--") && !["broadcast", "force", "json", "voucher", "control", "direct", "sponsored"].includes(key)) {
         flags[key] = next;
         i++;
       } else flags[key] = true;
