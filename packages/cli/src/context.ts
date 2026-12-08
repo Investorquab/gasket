@@ -121,6 +121,13 @@ export const DEFAULT_CONFIG: GasketConfig = {
 
 export const CONFIG_FILE = "gasket.config.json";
 
+/**
+ * The public Atlantic RPC allows about 500 requests per 5 minutes and limits bursts (HTTP 429, "request too fast
+ * per second"); a deploy's setup calls hit it on 2026-12-08. Retry with exponential backoff (1s, 2s, 4s, ...).
+ * Resending a signed transaction is safe: the node sees the same hash.
+ */
+const RETRY = { retryCount: 6, retryDelay: 1_000 } as const;
+
 export class Ctx {
   readonly root: string;
   readonly configPath: string;
@@ -142,7 +149,7 @@ export class Ctx {
       nativeCurrency: { name: "PHRS", symbol: "PHRS", decimals: 18 },
       rpcUrls: { default: { http: [rpc] } },
     });
-    this.pub = createPublicClient({ chain: this.chain, transport: http(rpc) }) as PublicClient;
+    this.pub = createPublicClient({ chain: this.chain, transport: http(rpc, RETRY) }) as PublicClient;
   }
 
   saveConfig() {
@@ -162,7 +169,7 @@ export class Ctx {
   }
 
   wallet(role: Role): WalletClient {
-    return createWalletClient({ chain: this.chain, transport: http(this.pub.transport.url as string), account: this.account(role) });
+    return createWalletClient({ chain: this.chain, transport: http(this.pub.transport.url as string, RETRY), account: this.account(role) });
   }
 
   /** Resolve "$A", "counter", "sponsor" or a literal address. */
