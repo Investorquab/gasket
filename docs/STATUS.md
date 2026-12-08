@@ -34,13 +34,11 @@ Expected: 64 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil
 ## Live state (2026-12-08, rehearsal with throwaway wallets)
 
 - `.env` holds five throwaway wallets generated locally (keys never printed). Addresses: `pnpm gasket check-account $A` etc.
-- Live sponsor: `0x78435715f38a2f07b01b0301937857fabfb3ac43` (fixed contract, registry gas cap 20 gwei), counter in `gasket.config.json`. Cap 1 gwei. Locked: 0.065 PHRS, **far below the water level**: the node needs about 11 to 50 PHRS locked at a 1 gwei cap (RESEARCH.md, 'water level scales'). `gasket verify` (dry run) flags this on every step. **This is the blocker for any live run on our own sponsor.**
-- Old sponsor `0x26ddabe9e80629fbdfae554b2d20cc9fdb5c734d` (registry cap 0, unusable): its 0.05 PHRS was withdrawn and moved to the new sponsor.
-- Options: (a) get 11 to 50 PHRS (ask the organisers; faucet amounts are small), (b) ask in the FAQ for the exact water level and whether challenge sponsors get a lower one, (c) prove boundary A/B on the organisers' TargetedSponsor with the assigned accounts, and use our sponsor's evidence from SponsorSim and the preflight reads.
-- Two rehearsal runs failed safely, sent nothing that was sponsored, and moved no bucket: run 1 (fee priced at `eth_gasPrice`, plus the zero registry cap), run 2 (zero registry cap). Each found a real gap, now fixed and tested. Raw runs in `reports/` (git-ignored).
-- The throwaway accounts cannot send the official CTL2 control (`sponsoredTarget` is zero for them); that needs the organisers' assigned accounts.
-
-**The live sponsor `0x7843…ac43` uses the old (wrong) PaymentContext field order and must be redeployed before any live run** (it cannot sponsor anyway until it holds the water level). Redeploy with `gasket deploy --broadcast`, then fund it to the water level. Withdrawing its 0.065 PHRS: `requestWithdraw` takes the full balance, then claim after the unlock block.
+- **Live sponsor: `0x56fd969563db3baab5ea5820794f0421a931bc63`** (fixed contract: spec field order, registry gas cap 1 gwei), counter `0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac`. Locked 0.065 PHRS: below the water level (about 11 to 50 PHRS), so it takes no 0x53 yet; direct `willPay` calls work.
+- Old sponsors `0x26dd…734d` and `0x7843…ac43` are retired; their PHRS was withdrawn and moved to the live one.
+- **Atlantic rehearsal passed** (`reports/run-2026-12-08T01-54-12-278Z`, proof pack written to `evidence/run-2026-12-08T01-54-12-278Z/`, **not committed**: it uses throwaway accounts; commit only the final run with the assigned ones, or keep this as a fallback if the developer decides so). Direct mode, 7/7 steps: A0 `WRONG_CALLER`, A1 `NO_BUCKET`, A2 `TARGET_NOT_ALLOWED`, A3a `GAS_LIMIT_TOO_HIGH`, A3b `VALUE_NOT_ALLOWED`, B2b approval charged A's bucket only, B2c `NO_BUCKET`; B's bucket untouched throughout.
+- The first try of that run passed A1 on a rate-limit error; fixed (direct send errors are always RPC errors) and rerun. Lesson: always read `steps.json` for errors before trusting "All steps passed".
+- Balances after: deployer about 0.004, A about 0.0124, C about 0.0028, B 0.
 
 ## How `verify` works (built in session 2)
 
