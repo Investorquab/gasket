@@ -9,16 +9,19 @@ struct Call {
 }
 
 /// @notice The 8-field context Pharos Atlantic passes to a sponsor's `willPay`.
-/// @dev Field order and types must match the protocol exactly: the selector of
-///      `willPay((uint256,address,uint64,uint64,uint256,uint256,(address,uint256,bytes)[],bytes))`
-///      is 0x1e0cf379. The older 7-field context is obsolete on Atlantic.
+/// @dev Field order follows the protocol spec, PharosNetwork/pharos-proposal
+///      proposals/sponsored_transaction.md (commit 64682a4). The selector of
+///      `willPay((uint256,address,uint64,uint64,uint256,uint256,(address,uint256,bytes)[],bytes))` is 0x1e0cf379.
+///      Another layout with the same types (nonce, contextFlags, gasLimit, maxFeePerGas) has the same selector, so
+///      the selector cannot tell them apart; the live FaucetSponsor was probed on 2026-12-08 and charges
+///      field4 x min(field5, baseFee + field6), i.e. this order (docs/research/RESEARCH.md).
 struct PaymentContext {
     uint256 chainId;
     address sender;
     uint64 nonce;
-    uint64 contextFlags;
-    uint256 gasLimit;
+    uint64 gasLimit;
     uint256 maxFeePerGas;
+    uint256 maxPriorityFeePerGas;
     Call[] calls;
     bytes payerData;
 }

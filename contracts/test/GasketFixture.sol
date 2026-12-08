@@ -65,7 +65,7 @@ abstract contract GasketFixture is SponsorSim {
             gasLimit: TX_GAS,
             maxFeePerGas: TX_FEE,
             payerData: "",
-            contextFlags: 0
+            maxPriorityFeePerGas: 0
         });
     }
 

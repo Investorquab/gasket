@@ -83,15 +83,16 @@ export function buildContext(args: {
   value: bigint;
   data: Hex;
   payerData: Hex;
-  contextFlags?: bigint;
+  maxPriorityFeePerGas?: bigint;
 }) {
+  // Field order of the protocol spec (see contracts/src/interfaces/ISponsor.sol).
   return {
     chainId: args.chainId,
     sender: args.sender,
     nonce: args.nonce,
-    contextFlags: args.contextFlags ?? 0n,
     gasLimit: args.gasLimit,
     maxFeePerGas: args.maxFeePerGas,
+    maxPriorityFeePerGas: args.maxPriorityFeePerGas ?? 0n,
     calls: [{ to: args.to, value: args.value, data: args.data }],
     payerData: args.payerData,
   } as const;
@@ -195,7 +196,7 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   }
 
   // 4. sponsor approval
-  const ctx = buildContext({ chainId, sender: input.sender, nonce, gasLimit, maxFeePerGas, to: input.to, value, data: input.data, payerData });
+  const ctx = buildContext({ chainId, sender: input.sender, nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas, to: input.to, value, data: input.data, payerData });
   let isGasket = false;
   let reason: ReasonInfo | undefined;
   let sponsorOk = false;

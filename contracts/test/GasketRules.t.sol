@@ -540,4 +540,55 @@ contract GasketRulesTest is GasketFixture {
         assertTrue(r.nodeRejected);
         assertEq(counter.countOf(alice), 0);
     }
+
+    // ---- PaymentContext field order (pinned to the spec, independent of our own struct) ----
+
+    /// @dev The spec's field order with positional names, so this test cannot drift with ISponsor.sol.
+    struct SpecCall {
+        address to;
+        uint256 value;
+        bytes data;
+    }
+
+    struct SpecContext {
+        uint256 chainId;
+        address sender;
+        uint64 nonce;
+        uint64 field4GasLimit;
+        uint256 field5MaxFeePerGas;
+        uint256 field6MaxPriorityFeePerGas;
+        SpecCall[] calls;
+        bytes payerData;
+    }
+
+    function test_paymentContext_readsTheSpecFieldOrder() public {
+        SpecCall[] memory calls = new SpecCall[](1);
+        calls[0] = SpecCall(address(counter), 0, abi.encodeCall(GaslessCounter.increment, (1)));
+        // A priority fee far above the fee cap: under the old order it would sit in the maxFeePerGas slot
+        // and be refused with FEE_TOO_HIGH, and gasLimit would read the fee.
+        SpecContext memory c = SpecContext(block.chainid, alice, 0, uint64(TX_GAS), TX_FEE, 1000 gwei, calls, "");
+        bytes memory callData = abi.encodeWithSelector(bytes4(0x1e0cf379), c);
+        assertEq(bytes4(callData), sponsor.willPay.selector, "selector");
+
+        (bool ok, bytes memory ret) = address(sponsor).staticcall(
+            abi.encodePacked(sponsor.previewWillPay.selector, _slice(callData, 4))
+        );
+        assertTrue(ok);
+        (bool approved, Reason reason, uint256 reserved) = abi.decode(ret, (bool, Reason, uint256));
+        assertEq(uint8(reason), uint8(Reason.OK));
+        assertTrue(approved);
+        assertEq(reserved, TX_GAS * TX_FEE, "reserves field4 x field5");
+
+        c.field4GasLimit = GAS_CAP + 1;
+        (, ret) = address(sponsor).staticcall(
+            abi.encodePacked(sponsor.previewWillPay.selector, _slice(abi.encodeWithSelector(bytes4(0x1e0cf379), c), 4))
+        );
+        (, reason,) = abi.decode(ret, (bool, Reason, uint256));
+        assertEq(uint8(reason), uint8(Reason.GAS_LIMIT_TOO_HIGH), "field4 is the gas limit");
+    }
+
+    function _slice(bytes memory b, uint256 from) internal pure returns (bytes memory out) {
+        out = new bytes(b.length - from);
+        for (uint256 i; i < out.length; ++i) out[i] = b[from + i];
+    }
 }

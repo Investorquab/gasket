@@ -33,7 +33,7 @@ abstract contract SponsorSim is Test {
         uint256 gasLimit;
         uint256 maxFeePerGas;
         bytes payerData;
-        uint64 contextFlags;
+        uint256 maxPriorityFeePerGas;
     }
 
     struct SimResult {
@@ -67,9 +67,9 @@ abstract contract SponsorSim is Test {
             chainId: block.chainid,
             sender: t.sender,
             nonce: simNonce,
-            contextFlags: t.contextFlags,
-            gasLimit: t.gasLimit,
+            gasLimit: uint64(t.gasLimit),
             maxFeePerGas: t.maxFeePerGas,
+            maxPriorityFeePerGas: t.maxPriorityFeePerGas,
             calls: calls,
             payerData: t.payerData
         });

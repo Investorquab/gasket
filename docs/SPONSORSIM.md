@@ -19,7 +19,7 @@ SponsorSim (`contracts/test/sim/SponsorSim.sol`) runs a Pharos sponsored transac
 - **Effective gas price** is `maxFeePerGas`. On Atlantic it is the block's effective price, usually lower.
 - **Same-block ordering** is the order of calls in the test. Two "concurrent" requests run one after the other, which is what the protocol does inside a block.
 - **Rejected-but-included transactions** may charge the sender on Atlantic. SponsorSim records the rejection but does not charge the sender (`rejectedSenderFee` is a placeholder for that).
-- **Unknown fields:** `contextFlags` and `nonce` are passed through but their protocol meaning is not documented.
+- **Fields:** the context follows the protocol spec's order (`nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas`), checked against the live FaucetSponsor (RESEARCH.md). The simulator settles at `maxFeePerGas`, not `min(maxFeePerGas, baseFee + maxPriorityFeePerGas)`.
 
 ## Using it for your own sponsor
 

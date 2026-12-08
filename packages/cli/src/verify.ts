@@ -477,7 +477,7 @@ async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepReco
   if (p.kind === "direct-willpay") {
     const w = ctx.wallet(p.from);
     const chainId = BigInt(ctx.cfg.chainId);
-    const wpCtx = buildContext({ chainId, sender: account.address, nonce: pf.nonce, gasLimit: pf.gasLimit, maxFeePerGas: pf.maxFeePerGas, to, value: 0n, data, payerData: payerData ?? "0x" });
+    const wpCtx = buildContext({ chainId, sender: account.address, nonce: pf.nonce, gasLimit: pf.gasLimit, maxFeePerGas: pf.maxFeePerGas, maxPriorityFeePerGas: pf.maxPriorityFeePerGas, to, value: 0n, data, payerData: payerData ?? "0x" });
     try {
       const hash = await w.writeContract({ address: payer, abi: gasketAbi, functionName: "willPay", args: [wpCtx], account: w.account!, chain: ctx.chain });
       await ctx.pub.waitForTransactionReceipt({ hash, timeout: 120_000 });

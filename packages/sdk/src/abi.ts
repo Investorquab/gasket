@@ -1,7 +1,7 @@
 import { parseAbi } from "viem";
 
 const PAYMENT_CONTEXT =
-  "(uint256 chainId,address sender,uint64 nonce,uint64 contextFlags,uint256 gasLimit,uint256 maxFeePerGas,(address to,uint256 value,bytes data)[] calls,bytes payerData)";
+  "(uint256 chainId,address sender,uint64 nonce,uint64 gasLimit,uint256 maxFeePerGas,uint256 maxPriorityFeePerGas,(address to,uint256 value,bytes data)[] calls,bytes payerData)";
 
 /** The Pharos sponsor hook (selector 0x1e0cf379). */
 export const sponsorAbi = parseAbi([`function willPay(${PAYMENT_CONTEXT} ctx) returns (bool)`]);

@@ -40,6 +40,8 @@ Expected: 63 contract tests, 14 SDK tests (5 run against anvil, skipped if anvil
 - Two rehearsal runs failed safely, sent nothing that was sponsored, and moved no bucket: run 1 (fee priced at `eth_gasPrice`, plus the zero registry cap), run 2 (zero registry cap). Each found a real gap, now fixed and tested. Raw runs in `reports/` (git-ignored).
 - The throwaway accounts cannot send the official CTL2 control (`sponsoredTarget` is zero for them); that needs the organisers' assigned accounts.
 
+**The live sponsor `0x7843…ac43` uses the old (wrong) PaymentContext field order and must be redeployed before any live run** (it cannot sponsor anyway until it holds the water level). Redeploy with `gasket deploy --broadcast`, then fund it to the water level. Withdrawing its 0.065 PHRS: `requestWithdraw` takes the full balance, then claim after the unlock block.
+
 ## How `verify` works (built in session 2)
 
 - Plan: A1 (C sends A's call with A's voucher), A2 (unlisted target: the sponsor's `paused()`), A3a (gas cap + 1), A3b (1 wei value), B1 (`increment(0)`: approved revert), B2a-d (A sponsored, A direct `willPay`, C refused, A sponsored), CTL1 (B clean on our sponsor), CTL2 (B on the official TargetedSponsor, only with `--control`, always last).
