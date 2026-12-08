@@ -1,75 +1,275 @@
 # Gasket
 
-**Leak-proof gas sponsorship for Pharos.** Gasket lets an app pay its users' gas on Pharos without leaking its budget: composable `willPay` rules, an offline simulator that tests them before they cost real quota, and tooling that proves them live on Atlantic.
+**A sponsor contract for Pharos that pays your users' gas without leaking your budget.** You choose which calls you pay for, how much each user may spend, and who may ask. Gasket enforces it inside `willPay`, explains every refusal with a reason code, and comes with the tools to test it for free and prove it on-chain.
 
-Built for the **Build Gasless on Pharos** developer challenge (Track 1, Custom willPay Policy Contract) on Pharos Atlantic testnet (chain `688689`).
+Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `willPay` policy contract), on Pharos Atlantic testnet (chain `688689`).
 
-> Status: in active development. Contracts, simulator, SDK and CLI are built and tested offline; the live Atlantic run and its evidence are next. See [`docs/STATUS.md`](docs/STATUS.md). Landing page: not published yet.
-
-## Why
-
-On Pharos a sponsor contract decides, in `willPay`, whether to pay for each transaction. Three facts make that easy to get wrong:
-
-1. An approved call that reverts still costs the sponsor and still uses quota.
-2. The sponsor reserves `gasLimit * maxFeePerGas` up front, so an inflated gas limit locks budget.
-3. Testing on the live network spends real, fixed quota.
-
-Gasket gives you rules that are already tested, a way to test new ones for free, and one command that proves them live.
-
-## What's inside
-
-| Part | What it does |
+| | |
 | --- | --- |
-| [`GasketSponsor`](contracts/src/GasketSponsor.sol) | A sponsor with rules R1-R9: call allowlist, gas and fee caps, per-account budget buckets, rate limit and cooldown, EIP-712 vouchers bound to the exact call, Merkle allowlist, **revert strikes**, circuit breaker on the locked balance, owner controls. `previewWillPay` answers for free; every refusal has a reason code. |
-| [`GasketAware`](contracts/src/GasketAware.sol) | One modifier for target contracts. It lets the sponsor detect, with no off-chain trust, that a sponsored call reverted, and stop paying for an account that keeps doing it. |
-| [SponsorSim](contracts/test/sim/SponsorSim.sol) + [`SponsorBoundarySuite`](contracts/test/sim/SponsorBoundarySuite.sol) | Runs Pharos sponsored transactions inside Foundry. Inherit the suite and any sponsor gets the challenge's boundary cases as tests. See [`docs/SPONSORSIM.md`](docs/SPONSORSIM.md). |
-| [`@gasket/sdk`](packages/sdk) | Encode, sign and decode `0x53` transactions (verified byte for byte against real Atlantic transactions), preflight a call for free, attribute who paid a fee, sign vouchers. |
-| [`gasket` CLI](packages/cli) | `deploy`, `fund`, `status`, `check-account`, `preflight`, `send`, `voucher`, `attribute`. Dry run unless `--broadcast`. |
+| Contract | [`GasketSponsor`](contracts/src/GasketSponsor.sol): 9 composable rules, reason codes, config kept in step with the SponsorRegistry |
+| Live on Atlantic | sponsor [`0x56fd…bc63`](https://atlantic.pharosscan.xyz/address/0x56fd969563db3baab5ea5820794f0421a931bc63), counter [`0x9d78…2dac`](https://atlantic.pharosscan.xyz/address/0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)) |
+| Tests | 64 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants), 28 SDK tests, 32 CLI tests: `pnpm check` |
+| Tooling | TypeScript SDK and the `gasket` CLI: deploy, configure, fund, preflight, send, attribute, verify, evidence |
+| Protocol findings | 5 Atlantic behaviours checked on-chain and recorded with sources in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) |
+
+## Contents
+
+- [Why this exists](#why-this-exists)
+- [What it does](#what-it-does)
+- [How a sponsored call is checked](#how-a-sponsored-call-is-checked)
+- [The rules](#the-rules)
+- [The tools](#the-tools)
+- [What we learned about Atlantic](#what-we-learned-about-atlantic)
+- [Architecture](#architecture)
+- [Security](#security)
+- [Run it locally](#run-it-locally)
+- [Use it on Atlantic](#use-it-on-atlantic)
+- [Extend it](#extend-it)
+- [Repository layout](#repository-layout)
+- [Limitations](#limitations)
+- [Credits and licence](#credits-and-licence)
+
+## Why this exists
+
+On Pharos, a transaction of type `0x53` names a **sponsor** (payer) contract. Before the transaction runs, the network calls the sponsor's `willPay(PaymentContext)`, as the sender, and the sponsor answers yes or no. If it says yes, it pays the gas.
+
+That makes onboarding easy: users need no gas token. It also makes the sponsor a pot of money that anyone can try to spend. Four protocol facts make it easy to get wrong:
+
+1. **An approved call that reverts still costs the sponsor**, and its writes in `willPay` stay. A user whose calls keep failing drains the budget.
+2. **The reservation is `gasLimit x maxFeePerGas`.** An inflated gas limit locks budget even if little gas is used.
+3. **`willPay` sees the whole call** (target, value, calldata), but an EOA payer's signature does not bind them. The protocol spec says so in its security notes; only a contract payer can scope sponsorship to a call.
+4. **Live testing spends real, fixed quota.** In this challenge the A and B quotas cannot be topped up.
+
+Gasket answers each one: rules that bound what is paid for and by whom, strikes for accounts whose sponsored calls revert, an offline simulator so rules are tested before they cost anything, and a boundary runner that proves them on-chain.
+
+## What it does
+
+A real run on Atlantic, 2026-12-08, from `gasket verify --broadcast` (direct mode, shortened):
+
+```text
+A0    [C] C calls willPay directly, claiming to be A (ctx.sender = A)
+      PASS reason on chain: Refused event reason WRONG_CALLER, expected WRONG_CALLER
+A2    [A] A calls a target that is not on the allowlist (the sponsor itself)
+      PASS reason on chain: Refused event reason TARGET_NOT_ALLOWED, expected TARGET_NOT_ALLOWED
+A3a   [A] A sends with gasLimit one above the sponsor's cap
+      PASS reason on chain: Refused event reason GAS_LIMIT_TOO_HIGH, expected GAS_LIMIT_TOO_HIGH
+B2b   [A] A calls willPay directly in a normal transaction
+      PASS sender bucket charged: A remaining 19800000000000000 -> 19600000000000000
+      PASS B untouched: B remaining 20000000000000000 -> 20000000000000000
+B2c   [C] C asks for sponsorship (zero quota)
+      PASS reason on chain: Refused event reason NO_BUCKET, expected NO_BUCKET
+All steps passed.
+```
+
+And a free preflight before anything is signed, here against the official FaucetSponsor:
+
+```text
+  PASS  target   the call simulates without reverting
+  PASS  gas      estimate 105974 with the payer, limit 127169 (+20%)
+  PASS  fee      maxFeePerGas 1000000000 wei is within the payer's registry cap 20000000000
+  PASS  funding  locked 999.998185525 PHRS, ... eligible (the gas estimate with this payer passed)
+  PASS  sponsor  willPay approves (eth_call from the sender)
+  => would be sponsored
+```
 
 ## How a sponsored call is checked
 
 ```mermaid
-flowchart LR
-    U[Sender signs 0x53] --> P[Protocol calls willPay as the sender]
-    P --> R1[R1 allowed call?] --> R2[R2 gas and fee caps] --> R7[R7 strikes] --> R4[R4 rate limit]
-    R4 --> R5[R5 voucher / R6 allowlist] --> R3[R3 budget bucket] --> R8[R8 circuit breaker]
-    R8 -->|all pass| OK[approve: reserve gasLimit x maxFee]
-    R1 & R2 & R7 & R4 & R5 & R3 & R8 -->|first refusal| NO[refuse with a reason code]
-    OK --> T[target runs; GasketAware acks on success]
+sequenceDiagram
+    participant U as Sender
+    participant N as Pharos node
+    participant R as SponsorRegistry
+    participant G as GasketSponsor
+    participant T as Target contract
+    U->>N: signed 0x53 (to, data, gasLimit, maxFee, payer, payerData)
+    N->>R: payer funded above its water level? maxFee within its gas price cap?
+    N->>G: willPay(ctx) as the sender
+    G->>G: rules R9, R1, R2, R7, R4, R5 or R6, R3, R8, in order
+    alt every rule passes
+        G-->>N: true (reserve gasLimit x maxFee from the bucket)
+        N->>T: run the call
+        T->>G: ack(sender) on success (GasketAware)
+        N->>R: settle gasUsed x effectiveGasPrice from the payer's locked balance
+    else a rule refuses
+        G-->>N: false (emits Refused with the reason code)
+    end
 ```
 
-## Run it
+Why it is safe: `willPay` only ever charges the **sender's own** bucket, it checks that it is called by the sender named in the context (a spoofed sender is refused with `WRONG_CALLER`), and every reservation is checked against the bucket before it is written. A sender calling `willPay` directly, outside a `0x53`, runs the same rules and can only spend its own bucket and only earn its own strikes. Four invariants hold this under random sequences of calls by A, B and a stranger C: B's budget is never touched by others, C is never sponsored, the sponsor pays only for approved calls, and no bucket goes over its budget.
+
+## The rules
+
+Each rule is off or permissive until configured, so you switch on only what you need. Full guide: [`docs/POLICY_GUIDE.md`](docs/POLICY_GUIDE.md).
+
+| Rule | What it stops | Refusal codes |
+| --- | --- | --- |
+| R1 call allowlist | paying for calls to contracts or functions you never meant to sponsor, or calls that send value | `TARGET_NOT_ALLOWED`, `VALUE_NOT_ALLOWED` |
+| R2 gas and fee caps | inflated gas limits and fees that lock budget (global and per function) | `GAS_LIMIT_TOO_HIGH`, `FEE_TOO_HIGH` |
+| R3 budget buckets | one user, or one group, taking everyone's share; budgets reset each period | `NO_BUCKET`, `BUCKET_EMPTY` |
+| R4 rate limit and cooldown | bursts of calls | `RATE_LIMITED`, `COOLDOWN` |
+| R5 vouchers | anyone without a pass from your server; the EIP-712 voucher binds sender, target, function, calldata hash, gas and fee ceilings, expiry and a one-time nonce; EOA or EIP-1271 signer | `VOUCHER_MISSING`, `VOUCHER_INVALID`, `VOUCHER_EXPIRED`, `VOUCHER_USED` |
+| R6 Merkle allowlist | addresses not on your list | `NOT_ON_ALLOWLIST` |
+| R7 revert strikes | accounts whose sponsored calls keep reverting (each revert still costs the sponsor) | `STRIKED_OUT` |
+| R8 circuit breaker | spending past a total per period, or below a floor of locked funds | `GLOBAL_CAP`, `LOW_BALANCE` |
+| R9 pause | everything, at once | `PAUSED` |
+
+`previewWillPay` returns the decision, the first refusing rule and the reservation without writing anything, so apps and tools can explain a refusal before the user signs.
+
+## The tools
+
+| Command | What it does |
+| --- | --- |
+| `gasket init` | writes `gasket.config.json` (the rules) and `.env.example` |
+| `gasket deploy [--broadcast]` | deploys the sponsor (and an example target), then applies the config |
+| `gasket configure [--broadcast]` | makes the live sponsor match the config file: caps, call rules, buckets and members, ack targets, voucher signer, access mode. Shows the plan first, sends only what differs, and revokes entries removed from the file |
+| `gasket fund <PHRS> [--broadcast]` | locks PHRS for the sponsor in the SponsorRegistry |
+| `gasket status` | caps, buckets, locked balance and whether the sponsor is above its water level |
+| `gasket check-account <addr>` | an account's bucket, remaining budget and strikes |
+| `gasket preflight` | free checks before signing: target simulation, gas with the payer, the payer's registry gas cap, funding, approval with reason, budget |
+| `gasket send [--broadcast]` | preflight, sign a `0x53` locally, broadcast, attribute the fee |
+| `gasket voucher issue` | signs a voucher bound to one exact call |
+| `gasket attribute <tx>` | who paid: type, receipt, sender balance (with the sender's other txs in the block solved out), and the payer's locked balance reconciled against every sponsor-paid tx in the block |
+| `gasket verify [--broadcast] [--control]` | the boundary runner (below) |
+| `gasket evidence` | secret-scans a reviewed run and writes `evidence/run-*/SUBMISSION_PROOF.md` |
+
+Every command that sends a transaction is a dry run unless `--broadcast` is given. Keys are read from `.env` only, never from the command line, and never printed.
+
+### The boundary runner
+
+`gasket verify` runs the challenge's boundary cases on **your own** Gasket sponsor, so failed probes never spend the shared pool or the fixed A and B quotas. The dry run predicts every step for free; `--broadcast` sends them and checks each outcome, who paid, and that A's and B's budgets moved only when they should.
+
+| Case | Account | Expected |
+| --- | --- | --- |
+| A0 | C calls `willPay` with `ctx.sender = A` | refused, `WRONG_CALLER` |
+| A1 | C sends A's call with A's voucher | refused (`NO_BUCKET` in open mode, `VOUCHER_INVALID` in voucher mode) |
+| A2 | A calls a contract not on the allowlist | refused, `TARGET_NOT_ALLOWED` |
+| A3a, A3b | A sends gas over the cap, or 1 wei of value | refused, `GAS_LIMIT_TOO_HIGH`, `VALUE_NOT_ALLOWED` |
+| B1 | A's approved call reverts | the sponsor pays, A's bucket is charged (expected protocol behaviour) |
+| B2a-d | A sponsored, A calls `willPay` directly, C refused, A sponsored again | each fee traced to its payer; B untouched |
+| CTL1, CTL2 | B: one clean call on our sponsor, then the official control on TargetedSponsor (`--control`, always last) | sponsored, success |
+
+Account B never sends a forced or predicted-to-fail transaction, and the run stops before B if any earlier step failed. When the sponsor cannot take `0x53` (below the water level), `verify` switches to **direct mode**: the refusal cases become ordinary transactions calling `willPay`, whose receipts carry the `Refused` event and its reason code; cases that need a real `0x53` are left out and the run says so.
+
+## What we learned about Atlantic
+
+Each was checked on-chain and is recorded with its method in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md). The tools now check for each one.
+
+| Finding | Effect | How Gasket handles it |
+| --- | --- | --- |
+| `PaymentContext` field order is `nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas` (protocol spec), not the starter kit's `nonce, contextFlags, gasLimit, maxFeePerGas`; both have the same selector | a sponsor using the kit's names reads the fee as the gas limit and refuses every real request | spec order, pinned by tests against a separate copy of the spec layout; confirmed by probing the live FaucetSponsor |
+| each sponsor has a gas price cap in the SponsorRegistry (`maxGasPriceOf`), 0 by default | a new sponsor is refused with errcode 165 at any price | `GasketSponsor` sets it to its own fee cap; preflight reads it |
+| a sponsor needs a locked balance above its water level, `W = M x G x P` | below it, errcode 164 for every request (about 11 to 50 PHRS at a 1 gwei cap) | `status`, `preflight` and `verify` compute it and say so |
+| `eth_call` runs with base fee 0 unless a gas price is given | a sponsor charging by base fee approves in simulation what it may refuse for real | simulations pass the real fee |
+| a refused `0x53` can be included with status 0, paid by the sender | the receipt still names the payer | attribution flags it as `refusedIncluded` |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CFG[gasket.config.json] --> CLI
+    ENV[.env keys, local only] --> CLI
+    CLI[gasket CLI] --> SDK[@gasket/sdk]
+    SDK -->|0x53 sign, preflight, attribute| RPC[Atlantic RPC]
+    RPC --> REG[SponsorRegistry]
+    RPC --> GS[GasketSponsor]
+    GS --> REG
+    GS -. ack .- TGT[GasketAware target]
+    SIM[SponsorSim + boundary suite] -->|offline, Foundry| GS
+```
+
+- [`contracts/src/GasketSponsor.sol`](contracts/src/GasketSponsor.sol): the sponsor and its rules. [`GasketAware.sol`](contracts/src/GasketAware.sol): one modifier for target contracts, so the sponsor learns a call succeeded (R7). [`examples/GaslessCounter.sol`](contracts/src/examples/GaslessCounter.sol): the example target.
+- [`contracts/test/sim/`](contracts/test/sim): SponsorSim runs `0x53` semantics inside Foundry (node checks, `willPay` as the sender, writes that persist through a revert, settlement). `SponsorBoundarySuite` is reusable: inherit it and any sponsor gets the boundary cases as tests. See [`docs/SPONSORSIM.md`](docs/SPONSORSIM.md).
+- [`packages/sdk`](packages/sdk): `0x53` encode, sign, decode and recover (rebuilds two real Atlantic transactions byte for byte), preflight, funding, attribution, vouchers, reason codes.
+- [`packages/cli`](packages/cli): the `gasket` command.
+
+## Security
+
+- **Keys** live only in a local, git-ignored `.env`. They are never accepted on the command line and never printed. `gasket evidence` refuses to write if any key value from `.env`, or any key assignment, appears in the run or in any tracked file.
+- **Owner powers:** the owner sets the rules, can pause, and can withdraw locked funds through the registry's two-step withdrawal. A bucket manager can be named to manage budgets without full control. Ownership transfer is two-step.
+- **What the sponsor stores:** per-account bucket, window counters, last sponsored time, strikes, and used voucher nonces. No personal data.
+- **Not independently audited.** Testnet only.
+
+## Run it locally
+
+Requirements: Node 22, pnpm 11, Foundry 1.10 (solc 0.8.24 is fetched by Foundry).
 
 ```bash
 pnpm install
-pnpm check     # contracts (60 tests), SDK (13), CLI (3)
 ```
-
-Live use (Atlantic):
 
 ```bash
-cp .env.example .env            # fill in keys locally; never commit them
-pnpm gasket init                # writes gasket.config.json
-pnpm gasket deploy              # dry run; add --broadcast to deploy
-pnpm gasket fund 0.05 --broadcast
-pnpm gasket preflight --from '$A'
-pnpm gasket send 1 --from '$A' --broadcast
-pnpm gasket attribute <txHash>
+pnpm check
 ```
+
+`pnpm check` builds the contracts, runs every contract, SDK and CLI test, and typechecks. Five SDK tests start a local anvil and are skipped if anvil is missing.
+
+## Use it on Atlantic
+
+Copy `.env.example` to `.env` and fill it locally: a deployer key with a little PHRS, the A, B and C account keys, and a voucher signer key. A dedicated RPC is recommended; the public one allows about 500 requests per 5 minutes.
+
+```bash
+pnpm gasket init
+```
+
+```bash
+pnpm gasket deploy --broadcast
+```
+
+```bash
+pnpm gasket fund 0.05 --broadcast
+```
+
+```bash
+pnpm gasket verify
+```
+
+```bash
+pnpm gasket verify --broadcast
+```
+
+```bash
+pnpm gasket evidence
+```
+
+Edit `gasket.config.json` and run `pnpm gasket configure --broadcast` to change rules later. To reproduce the boundary run with fresh accounts, follow [`docs/REVIEWER.md`](docs/REVIEWER.md).
+
+## Extend it
+
+- **A new rule:** add a `Reason` in [`GasketTypes.sol`](contracts/src/GasketTypes.sol) and its message in [`packages/sdk/src/reasons.ts`](packages/sdk/src/reasons.ts) (a test fails if they drift), check it in `_evaluate`, record state in `_commit`, and add a rule test that asserts the exact reason.
+- **A new target contract:** inherit `GasketAware` and mark sponsored functions with its `sponsorAck` modifier, add a call rule for it in the config, and run `gasket configure`.
+- **Your own sponsor, tested like Gasket:** inherit `SponsorBoundarySuite` in a Foundry test and deploy your sponsor against `simRegistry`.
 
 ## Repository layout
 
 ```
-contracts/   Foundry: src/ (GasketSponsor, GasketAware, examples), test/ (rules, boundary, invariants), test/sim/ (SponsorSim)
-packages/    sdk/ (TypeScript, viem), cli/ (gasket)
-docs/        PRODUCT.md (spec), STATUS.md (progress), SPONSORSIM.md, research/
+contracts/
+  src/                 GasketSponsor, GasketAware, GasketTypes, interfaces/, examples/
+  test/                rule tests, boundary suites, invariants
+  test/sim/            SponsorSim, MockSponsorRegistry, SponsorBoundarySuite
+  deployments/         the live deployment record
+packages/
+  sdk/                 @gasket/sdk
+  cli/                 the gasket command
+docs/
+  POLICY_GUIDE.md      how to configure each rule
+  REVIEWER.md          reproduce the boundary run with fresh accounts
+  SPONSORSIM.md        how the simulator models Pharos, and its limits
+  PRODUCT.md           the specification
+  STATUS.md            progress and next steps
+  research/            challenge text, protocol checks, probes
 ```
 
-## Security notes
+## Limitations
 
-- Keys are read from a local `.env` only, never from the command line, and never printed.
-- Not independently audited. Testnet only for now.
+- **The water level.** A self-deployed sponsor needs roughly 11 to 50 PHRS locked before Atlantic will route any `0x53` to it. Our deployment holds 0.065 PHRS, so its live evidence so far comes from direct `willPay` calls; cases that need a real `0x53` (a sponsored revert, sponsored successes) need a funded sponsor.
+- **G is not published.** The water level formula's G (max gas per transaction) is not exposed by Atlantic's chain config; Gasket shows the level as a measured range and lets a successful gas estimate settle it.
+- **R7 needs cooperating targets.** Strikes rely on the target calling `ack` through `GasketAware`. The ack is best-effort: if it runs out of gas the call still succeeds but the account gets a strike it did not earn.
+- **Browser wallets** very likely cannot sign `0x53` (an unconfirmed assumption): apps use a session key or a backend.
+- **SponsorSim** settles at `maxFeePerGas` and leaves out intrinsic and calldata gas, so its fees are lower than live fees.
 
-## Licence
+## Credits and licence
 
-MIT. Format reference for the `0x53` envelope: the challenge starter kit (`lib/sponsored_tx.js`, Apache-2.0).
+- The `0x53` envelope format follows the challenge starter kit (`code-tsao/pharos-sponsored-tx-challenge-starter-kit`, Apache-2.0) and the protocol spec ([`PharosNetwork/pharos-proposal`](https://github.com/PharosNetwork/pharos-proposal)).
+- Libraries: [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) v5.4.0 (MIT), [forge-std](https://github.com/foundry-rs/forge-std) (MIT/Apache-2.0), [viem](https://github.com/wevm/viem) (MIT), [vitest](https://github.com/vitest-dev/vitest) (MIT).
+- How AI was used: [`AI_USAGE.md`](AI_USAGE.md).
+- Licence: [MIT](LICENSE).
