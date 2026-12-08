@@ -33,8 +33,9 @@ Expected: 63 contract tests, 14 SDK tests (5 run against anvil, skipped if anvil
 ## Live state (2026-12-08, rehearsal with throwaway wallets)
 
 - `.env` holds five throwaway wallets generated locally (keys never printed). Addresses: `pnpm gasket check-account $A` etc.
-- Live sponsor: `0x78435715f38a2f07b01b0301937857fabfb3ac43` (fixed contract, registry gas cap 20 gwei), counter in `gasket.config.json`. Locked: 0.015 PHRS, **below the water level** (see RESEARCH.md): top it up before any run.
-- Old sponsor `0x26ddabe9e80629fbdfae554b2d20cc9fdb5c734d` (registry cap 0, unusable): its 0.05 PHRS withdrawal was requested; claim it with `claimWithdraw(deployer)` on that contract after block 34,155,175, then `gasket fund` the new sponsor with it.
+- Live sponsor: `0x78435715f38a2f07b01b0301937857fabfb3ac43` (fixed contract, registry gas cap 20 gwei), counter in `gasket.config.json`. Cap 1 gwei. Locked: 0.065 PHRS, **far below the water level**: the node needs about 11 to 50 PHRS locked at a 1 gwei cap (RESEARCH.md, 'water level scales'). `gasket verify` (dry run) flags this on every step. **This is the blocker for any live run on our own sponsor.**
+- Old sponsor `0x26ddabe9e80629fbdfae554b2d20cc9fdb5c734d` (registry cap 0, unusable): its 0.05 PHRS was withdrawn and moved to the new sponsor.
+- Options: (a) get 11 to 50 PHRS (ask the organisers; faucet amounts are small), (b) ask in the FAQ for the exact water level and whether challenge sponsors get a lower one, (c) prove boundary A/B on the organisers' TargetedSponsor with the assigned accounts, and use our sponsor's evidence from SponsorSim and the preflight reads.
 - Two rehearsal runs failed safely, sent nothing that was sponsored, and moved no bucket: run 1 (fee priced at `eth_gasPrice`, plus the zero registry cap), run 2 (zero registry cap). Each found a real gap, now fixed and tested. Raw runs in `reports/` (git-ignored).
 - The throwaway accounts cannot send the official CTL2 control (`sponsoredTarget` is zero for them); that needs the organisers' assigned accounts.
 

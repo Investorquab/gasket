@@ -93,9 +93,10 @@ export const DEFAULT_CONFIG: GasketConfig = {
     // On Atlantic, increment(1) with the payer estimates at about 178k gas (2026-12-08), 214k with the +20%
     // buffer, so a 200k cap refused every honest call. 300k leaves room; R2 still blocks inflated limits.
     maxGasLimit: 300_000,
-    // Atlantic's eth_gasPrice was 10 gwei on 2026-12-08, and the SDK sends maxFeePerGas = eth_gasPrice.
-    // The cap leaves room for a price rise; the reservation still stays small (200k gas x 20 gwei = 0.004 PHRS).
-    maxFeePerGasGwei: "20",
+    // Sponsored txs on Atlantic pay the base fee (1 gwei). The cap is also the sponsor's registry gas price cap,
+    // and the node's "water level" (minimum locked balance) scales with it: about 11 to 50 PHRS per gwei of cap
+    // (measured 2026-12-08, see RESEARCH.md). So keep it at the base fee, not higher.
+    maxFeePerGasGwei: "1",
     maxCallsPerWindow: 0,
     windowSeconds: 0,
     cooldownSeconds: 0,
