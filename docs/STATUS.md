@@ -66,7 +66,13 @@ Expected: 64 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil
 
 ### 2. Docs and submission
 
-README (fill the live addresses and evidence links), `docs/FEE_ATTRIBUTION.md` (the write-up the challenge asks for, from the evidence run), `docs/POLICY_GUIDE.md` (how to configure each rule), `docs/REVIEWER.md` (reproduce with fresh accounts), `audit.md`, `AI_USAGE.md`. Then the developer pushes to a public GitHub repo and submits the form.
+Done (2026-12-08): `README.md` (rewritten), `docs/POLICY_GUIDE.md`, `docs/REVIEWER.md`, `AI_USAGE.md`. Links checked, no em dashes, numbers from `private/evidence/pnpm-check-2026-12-08.txt`.
+
+Still to do:
+- `docs/FEE_ATTRIBUTION.md`: write it from the final evidence run (per-tx sender side plus the payer reconciliation; the FaucetSponsor tx `0xbda4…e2fe` reconciles to the wei and can serve as the worked example).
+- `audit.md`: run the attack-audit skill, keep findings with ID, severity, fix and commit. Then link it from the README's Security section.
+- README: add the landing page URL at the top once the developer has one (never invent it); add the final evidence links.
+- Then the developer pushes to a public GitHub repo and submits the form (https://forms.gle/MZh3wVj4VYKg8qb36).
 
 ### 3. Optional if time
 
