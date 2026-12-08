@@ -22,6 +22,7 @@ import {
   voucherFor,
 } from "@gasket/sdk";
 import { CONFIG_FILE, Ctx, DEFAULT_CONFIG, type Role } from "./context.js";
+import { type SponsorState, desiredState, planSync, policyOf, stateFromJson, stateToJson } from "./sync.js";
 import { gwei, json, phrs, printPreflight } from "./format.js";
 
 export interface Flags {
@@ -30,8 +31,6 @@ export interface Flags {
   json?: boolean;
   [k: string]: string | boolean | undefined;
 }
-
-const ACCESS = { OPEN: 0, VOUCHER: 1, MERKLE: 2 } as const;
 
 // ---- artifacts -------------------------------------------------------------------------------------
 
@@ -93,21 +92,19 @@ export function init(ctx: Ctx) {
 
 // ---- deploy ----------------------------------------------------------------------------------------
 
-/** The on-chain Config struct, from the policy in gasket.config.json. */
-function policyOf(ctx: Ctx) {
-  const p = ctx.cfg.policy;
-  return {
-    periodSeconds: BigInt(p.periodSeconds),
-    maxGasLimit: BigInt(p.maxGasLimit),
-    maxFeePerGas: parseGwei(p.maxFeePerGasGwei),
-    maxCallsPerWindow: p.maxCallsPerWindow,
-    windowSeconds: BigInt(p.windowSeconds),
-    cooldownSeconds: BigInt(p.cooldownSeconds),
-    maxStrikes: p.maxStrikes,
-    strikeCooldown: BigInt(p.strikeCooldown),
-    globalCapPerPeriod: parseEther(p.globalCapPerPeriodPhrs),
-    minLockedBalance: parseEther(p.minLockedBalancePhrs),
-  };
+const deploymentFile = (ctx: Ctx) => resolve(ctx.root, "contracts/deployments", `${ctx.cfg.chainId}.json`);
+
+function readDeployment(ctx: Ctx): Record<string, unknown> | undefined {
+  const p = deploymentFile(ctx);
+  return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>) : undefined;
+}
+
+function writeDeployment(ctx: Ctx, patch: Record<string, unknown>) {
+  mkdirSync(resolve(ctx.root, "contracts/deployments"), { recursive: true });
+  const prev = readDeployment(ctx);
+  // A record for a different sponsor is replaced, not merged: its applied state belongs to that sponsor.
+  const base = prev && prev.sponsor === (patch.sponsor ?? ctx.cfg.sponsor) ? prev : {};
+  writeFileSync(deploymentFile(ctx), `${json({ ...base, ...patch })}\n`);
 }
 
 export async function deploy(ctx: Ctx, flags: Flags) {
@@ -118,6 +115,7 @@ export async function deploy(ctx: Ctx, flags: Flags) {
   console.log(`  caps: gas ${policy.maxGasLimit}, fee ${gwei(policy.maxFeePerGas)}, period ${p.periodSeconds}s, strikes ${p.maxStrikes}`);
   if (ctx.cfg.deployCounter) console.log("  + GaslessCounter (GasketAware example target)");
   console.log(`  ${ctx.cfg.callRules.length} call rule(s), ${ctx.cfg.buckets.length} bucket(s), access ${ctx.cfg.accessMode}`);
+  console.log("  then the rules, buckets and access settings are applied with the same sync as `gasket configure`");
   if (!flags.broadcast) {
     console.log("\nDry run. Add --broadcast to deploy (needs DEPLOYER_PRIVATE_KEY and a little PHRS).");
     return;
@@ -125,87 +123,130 @@ export async function deploy(ctx: Ctx, flags: Flags) {
 
   const w = ctx.wallet("DEPLOYER");
   const owner = ctx.account("DEPLOYER").address;
-  const send = async (label: string, hashP: Promise<Hex>) => {
-    const hash = await hashP;
-    const r = await ctx.pub.waitForTransactionReceipt({ hash });
-    if (r.status !== "success") throw new Error(`${label} failed: ${txUrl(hash)}`);
-    console.log(`  ${label}: ${txUrl(hash)}`);
-    return r;
-  };
-
   const sp = artifact(ctx, "GasketSponsor.sol", "GasketSponsor");
-  const r1 = await send(
-    "deploy GasketSponsor",
-    w.deployContract({ abi: sp.abi, bytecode: sp.bytecode, args: [ctx.cfg.registry, owner, policy], account: w.account!, chain: ctx.chain }),
-  );
+  const r1 = await sendAndWait(ctx, "deploy GasketSponsor",
+    w.deployContract({ abi: sp.abi, bytecode: sp.bytecode, args: [ctx.cfg.registry, owner, policy], account: w.account!, chain: ctx.chain }));
   const sponsor = r1.contractAddress!;
   ctx.cfg.sponsor = sponsor;
   ctx.saveConfig();
 
   if (ctx.cfg.deployCounter) {
     const c = artifact(ctx, "GaslessCounter.sol", "GaslessCounter");
-    const r2 = await send(
-      "deploy GaslessCounter",
-      w.deployContract({ abi: c.abi, bytecode: c.bytecode, args: [sponsor], account: w.account!, chain: ctx.chain }),
-    );
+    const r2 = await sendAndWait(ctx, "deploy GaslessCounter",
+      w.deployContract({ abi: c.abi, bytecode: c.bytecode, args: [sponsor], account: w.account!, chain: ctx.chain }));
     ctx.cfg.counter = r2.contractAddress!;
     ctx.saveConfig();
   }
+  writeDeployment(ctx, { chainId: ctx.cfg.chainId, sponsor, counter: ctx.cfg.counter, registry: ctx.cfg.registry, owner, deployedAt: new Date().toISOString() });
 
-  const call = (fn: string, args: unknown[], label: string) =>
-    send(label, w.writeContract({ address: sponsor, abi: sp.abi, functionName: fn as never, args: args as never, account: w.account!, chain: ctx.chain }));
-
-  for (const rule of ctx.cfg.callRules) {
-    const target = ctx.resolve(rule.target);
-    await call("setCallRule", [target, toFunctionSelector(`function ${rule.signature}`), true, rule.allowValue ?? false, BigInt(rule.maxGasLimit ?? 0)], `allow ${rule.signature} on ${target}`);
-  }
-  for (const b of ctx.cfg.buckets) {
-    await call("setBucket", [b.id, parseEther(b.budgetPhrs)], `bucket ${b.id}: ${b.budgetPhrs} PHRS per period`);
-    const members = b.accounts.flatMap((a) => {
-      try {
-        return [ctx.resolve(a)];
-      } catch (e) {
-        console.log(`  (skipping ${a}: ${(e as Error).message})`);
-        return [];
-      }
-    });
-    if (members.length) await call("assignBucket", [members, b.id], `assign ${members.length} account(s) to bucket ${b.id}`);
-  }
-  if (ctx.cfg.defaultBucket) await call("setDefaultBucket", [ctx.cfg.defaultBucket], `default bucket ${ctx.cfg.defaultBucket}`);
-  for (const t of ctx.cfg.ackTargets) await call("setAckTarget", [ctx.resolve(t), true], `ack target ${t}`);
-  if (ctx.hasRole("SIGNER")) await call("setVoucherSigner", [ctx.account("SIGNER").address], "voucher signer");
-  if (ctx.cfg.accessMode !== "OPEN") {
-    await call("setAccessMode", [ACCESS[ctx.cfg.accessMode], ctx.cfg.merkleRoot ?? `0x${"0".repeat(64)}`], `access mode ${ctx.cfg.accessMode}`);
-  }
-
-  const dir = resolve(ctx.root, "contracts/deployments");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    resolve(dir, `${ctx.cfg.chainId}.json`),
-    `${json({ chainId: ctx.cfg.chainId, sponsor, counter: ctx.cfg.counter, registry: ctx.cfg.registry, owner, deployedAt: new Date().toISOString() })}\n`,
-  );
+  await sync(ctx, true);
   console.log(`\nDeployed. Sponsor ${sponsor}. Next: \`gasket fund <PHRS> --broadcast\`.`);
+}
+
+async function sendAndWait(ctx: Ctx, label: string, hashP: Promise<Hex>) {
+  const hash = await hashP;
+  const r = await ctx.pub.waitForTransactionReceipt({ hash });
+  if (r.status !== "success") throw new Error(`${label} failed: ${txUrl(hash)}`);
+  console.log(`  ${label}: ${txUrl(hash)}`);
+  return r;
 }
 
 // ---- configure -------------------------------------------------------------------------------------
 
-/** Push the policy caps from gasket.config.json to a deployed sponsor (setConfig). Shows what changes first. */
-export async function configure(ctx: Ctx, flags: Flags) {
+/** Read the sponsor's live state for every key the config wants or last applied. */
+async function readState(ctx: Ctx, sponsor: Address, keys: SponsorState): Promise<SponsorState> {
+  const read = <T>(fn: string, args: unknown[] = []) =>
+    ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: fn as never, args: args as never }) as Promise<T>;
+  const rules: SponsorState["rules"] = {};
+  const buckets: SponsorState["buckets"] = {};
+  const members: SponsorState["members"] = {};
+  const ackTargets: SponsorState["ackTargets"] = {};
+  const [config, defaultBucket, accessMode, merkleRoot, voucherSigner] = await Promise.all([
+    read<readonly bigint[]>("config"),
+    read<number>("defaultBucketId"),
+    read<number>("accessMode"),
+    read<Hex>("merkleRoot"),
+    read<Address>("voucherSigner"),
+  ]);
+  await Promise.all([
+    ...Object.keys(keys.rules).map(async (k) => {
+      const [target, selector] = k.split(":") as [Address, Hex];
+      const [allowed, allowValue, maxGasLimit] = await read<readonly [boolean, boolean, bigint]>("callRules", [target, selector]);
+      rules[k] = { allowed, allowValue, maxGasLimit: BigInt(maxGasLimit) };
+    }),
+    ...Object.keys(keys.buckets).map(async (id) => {
+      buckets[id] = (await read<readonly [bigint, bigint, bigint]>("buckets", [Number(id)]))[0];
+    }),
+    ...Object.keys(keys.members).map(async (a) => {
+      members[a] = Number((await read<readonly unknown[]>("accounts", [a]))[0]);
+    }),
+    ...Object.keys(keys.ackTargets).map(async (t) => {
+      ackTargets[t] = await read<boolean>("ackTargets", [t]);
+    }),
+  ]);
+  return {
+    config: config.map((x) => BigInt(x)),
+    rules,
+    buckets,
+    members,
+    defaultBucket: Number(defaultBucket),
+    accessMode: Number(accessMode),
+    merkleRoot,
+    ackTargets,
+    voucherSigner: /^0x0{40}$/i.test(voucherSigner) ? undefined : voucherSigner,
+  };
+}
+
+/** Plan and (with broadcast) apply the config to the deployed sponsor, then record what was applied. */
+async function sync(ctx: Ctx, broadcast: boolean) {
   const sponsor = ctx.sponsor();
-  const want = policyOf(ctx);
-  const have = await ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "config" });
-  const keys = Object.keys(want) as (keyof typeof want)[];
-  const changes = keys.filter((k, i) => BigInt(want[k]) !== BigInt(have[i]!));
-  if (!changes.length) return console.log("The sponsor's caps already match gasket.config.json.");
-  console.log(`Change the caps of ${sponsor}:`);
-  for (const k of changes) console.log(`  ${k}: ${have[keys.indexOf(k)]} -> ${want[k]}`);
-  if (!flags.broadcast) return console.log("Dry run. Add --broadcast to send setConfig (owner only).");
+  const desired = desiredState(ctx);
+  const record = readDeployment(ctx);
+  const applied = record?.sponsor === sponsor ? stateFromJson(record.applied as Record<string, unknown> | undefined) : undefined;
+  const union = (a: Record<string, unknown>, b?: Record<string, unknown>) => ({ ...(b ?? {}), ...a });
+  const keys: SponsorState = {
+    ...desired,
+    rules: union(desired.rules, applied?.rules) as SponsorState["rules"],
+    buckets: union(desired.buckets, applied?.buckets) as SponsorState["buckets"],
+    members: union(desired.members, applied?.members) as SponsorState["members"],
+    ackTargets: union(desired.ackTargets, applied?.ackTargets) as SponsorState["ackTargets"],
+  };
+  const current = await readState(ctx, sponsor, keys);
+  const actions = planSync(desired, current, applied);
+
+  if (!applied) console.log("  note: no applied-state record for this sponsor, so entries removed from the config cannot be detected yet.");
+  if (!actions.length) {
+    console.log("  The sponsor already matches gasket.config.json.");
+  } else {
+    console.log(`${broadcast ? "Applying" : "Would apply"} ${actions.length} change(s) to ${sponsor}:`);
+    for (const a of actions) console.log(`  - ${a.fn}: ${a.label}`);
+  }
+  if (!broadcast) return actions;
+
   const w = ctx.wallet("DEPLOYER");
   const sp = artifact(ctx, "GasketSponsor.sol", "GasketSponsor");
-  const hash = await w.writeContract({ address: sponsor, abi: sp.abi, functionName: "setConfig" as never, args: [want] as never, account: w.account!, chain: ctx.chain });
-  const r = await ctx.pub.waitForTransactionReceipt({ hash });
-  if (r.status !== "success") throw new Error(`setConfig failed: ${txUrl(hash)}`);
-  console.log(`  ${txUrl(hash)}`);
+  const call = (fn: string, args: unknown[], label: string) =>
+    sendAndWait(ctx, label, w.writeContract({ address: sponsor, abi: sp.abi, functionName: fn as never, args: args as never, account: w.account!, chain: ctx.chain }));
+  for (const a of actions) {
+    if (a.fn === "setConfig") await call(a.fn, [policyOf(ctx)], a.label);
+    else if (a.fn === "setCallRule") await call(a.fn, [a.target, a.selector, a.rule.allowed, a.rule.allowValue, a.rule.maxGasLimit], a.label);
+    else if (a.fn === "setBucket") await call(a.fn, [a.id, a.budget], a.label);
+    else if (a.fn === "assignBucket") await call(a.fn, [a.accounts, a.id], a.label);
+    else if (a.fn === "setDefaultBucket") await call(a.fn, [a.id], a.label);
+    else if (a.fn === "setAckTarget") await call(a.fn, [a.target, a.allowed], a.label);
+    else if (a.fn === "setVoucherSigner") await call(a.fn, [a.signer], a.label);
+    else if (a.fn === "setAccessMode") await call(a.fn, [a.mode, a.root], a.label);
+  }
+  // Record only what the config declares; keep the previous signer when the config leaves it alone.
+  writeDeployment(ctx, { sponsor, applied: stateToJson({ ...desired, voucherSigner: desired.voucherSigner ?? current.voucherSigner }), appliedAt: new Date().toISOString() });
+  return actions;
+}
+
+/** Make the deployed sponsor match gasket.config.json: caps, call rules, buckets and members, ack targets,
+ *  voucher signer and access mode. Shows the plan first; --broadcast sends it (owner only). */
+export async function configure(ctx: Ctx, flags: Flags) {
+  await sync(ctx, Boolean(flags.broadcast));
+  if (!flags.broadcast) console.log("Dry run. Add --broadcast to send (owner only).");
 }
 
 // ---- fund ------------------------------------------------------------------------------------------

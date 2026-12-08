@@ -38,6 +38,8 @@ export interface CallRuleConfig {
   target: string;
   /** Function signature, e.g. "increment(uint256)". */
   signature: string;
+  /** false switches the rule off (default true). Removing the entry also switches it off on the next configure. */
+  allowed?: boolean;
   allowValue?: boolean;
   maxGasLimit?: number;
 }

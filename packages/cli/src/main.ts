@@ -26,7 +26,9 @@ Usage: gasket <command> [args] [--flags]
 
   init                                  write gasket.config.json and .env.example
   deploy [--broadcast]                  deploy GasketSponsor (+ GaslessCounter) from the config
-  configure [--broadcast]               push the policy caps in gasket.config.json to the deployed sponsor
+  configure [--broadcast]               make the deployed sponsor match gasket.config.json: caps, call rules,
+                                        buckets and members, ack targets, voucher signer, access mode.
+                                        Shows the plan first; entries removed from the config are revoked
   fund <PHRS> [--broadcast]             lock PHRS for the sponsor in the SponsorRegistry
   status [--json]                       sponsor state: caps, buckets, locked balance
   check-account <addr|$A|$B|$C>         an account's bucket, remaining budget and strikes
