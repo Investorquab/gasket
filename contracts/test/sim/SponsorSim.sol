@@ -69,7 +69,7 @@ abstract contract SponsorSim is Test {
             nonce: simNonce,
             gasLimit: uint64(t.gasLimit),
             maxFeePerGas: t.maxFeePerGas,
-            maxPriorityFeePerGas: t.maxPriorityFeePerGas,
+            effectivePriorityFeePerGas: t.maxPriorityFeePerGas,
             calls: calls,
             payerData: t.payerData
         });

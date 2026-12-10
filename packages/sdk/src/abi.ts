@@ -1,5 +1,7 @@
 import { parseAbi } from "viem";
 
+// Field 6 is the effective priority fee; the protocol and starter kit name it `effectivePriorityFeePerGas`.
+// viem encodes this tuple by position, so the local key stays `maxPriorityFeePerGas` to match the SDK's context builder.
 const PAYMENT_CONTEXT =
   "(uint256 chainId,address sender,uint64 nonce,uint64 gasLimit,uint256 maxFeePerGas,uint256 maxPriorityFeePerGas,(address to,uint256 value,bytes data)[] calls,bytes payerData)";
 
