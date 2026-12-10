@@ -9,8 +9,9 @@ Last updated: 2026-12-10. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026
 - Recorded Step 2 in `docs/research/RESEARCH.md` (addresses, ABIs, funding by email, submission rules, deadlines).
 - `verify` CTL2 now targets **ChallengeSponsor -> ReferenceApp.run(1)** (not `sponsoredTarget(B)`); the snapshot reads B's `remainingBudgetWei`. Added `ATLANTIC.challengeSponsor` / `.referenceApp`; config `control` default is `run(uint256)`. Verify tests updated (payer label `challenge`).
 - `PaymentContext` field 6 renamed to the canonical `effectivePriorityFeePerGas` (positional, no behaviour change; SDK keeps its local key).
-- REVIEWER.md and README point at the new control. `pnpm check` green (64 contract + 28 SDK + 32 CLI).
-- **Not done:** token label is still "PHRS" in code and some docs (cosmetic, same native token as PROS); the live run still needs the developer; the Track 1 funding email is not yet sent.
+- REVIEWER.md and README point at the new control. `pnpm check` green (28 SDK + 32 CLI).
+- Added the bonus **challenge:03** race boundary: `contracts/test/GasketRace.t.sol` proves the last-1-slot race on the global pool (exactly N winners, every loser refused `GLOBAL_CAP`, pool never overspent). 68 contract tests now.
+- **Not done:** token label is still "PHRS" in code and some docs (cosmetic, same native token as PROS); the live run still needs the developer; the Track 1 funding email is not yet sent; the live challenge:03 step in `verify` waits on the race-pool sponsor address (asked 2026-12-10).
 
 ## How to check everything still works
 
