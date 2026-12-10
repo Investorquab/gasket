@@ -78,9 +78,9 @@ export interface GasketConfig {
   merkleRoot?: Hex;
   ackTargets: string[];
   /**
-   * The required Account B control on the official TargetedSponsor: the call made on B's assigned target
-   * (`sponsoredTarget(B)`). The reference app's ABI is not published; the default is an assumption, and
-   * `gasket verify` checks that the selector exists in the target's bytecode before B may send.
+   * The required Account B control. Since Step 2 (2026-12-10) this is ReferenceApp.run(1) paid by
+   * ChallengeSponsor (ATLANTIC.referenceApp / .challengeSponsor); `gasket verify` checks the selector
+   * exists in the target's bytecode before B may send. Override only if the organiser changes the target.
    */
   control: { signature: string; args: string[] };
 }
@@ -116,7 +116,7 @@ export const DEFAULT_CONFIG: GasketConfig = {
   defaultBucket: 0,
   accessMode: "OPEN",
   ackTargets: ["counter"],
-  control: { signature: "increment(uint256)", args: ["1"] },
+  control: { signature: "run(uint256)", args: ["1"] },
 };
 
 export const CONFIG_FILE = "gasket.config.json";

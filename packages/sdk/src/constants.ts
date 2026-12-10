@@ -17,6 +17,11 @@ export const ATLANTIC = {
   sponsorRegistry: "0x6971878d08a820dcd2ac83a879752788ade4f6c5" as Address,
   faucetSponsor: "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356" as Address,
   targetedSponsor: "0x78e4F60a08118F57b63f063bAC296cC38a4adA66" as Address,
+  /** Step 2 (opened 2026-12-10): the shared sponsor that carries the A/B/C quotas on ChallengeSponsor,
+   *  and ReferenceApp, its only allowed target. The B control is ReferenceApp.run(1) paid by ChallengeSponsor.
+   *  Addresses from the Step 2 guide and starter kit v0.20.0 (docs/research/RESEARCH.md, 2026-12-10). */
+  challengeSponsor: "0xfa219F1493D5ee63cEbC266327E40F0A299D431B" as Address,
+  referenceApp: "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983" as Address,
   /** Public RPC limits: eth_getLogs spans at most 1,000 blocks; about 500 requests per 5 minutes. */
   maxLogRange: 999n,
 } as const;

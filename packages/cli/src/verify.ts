@@ -5,7 +5,7 @@
  * pool or the fixed A/B quotas on the official sponsors. Without --broadcast every step is predicted with
  * a free preflight and nothing is signed for the network. With --broadcast each step is sent, its fee is
  * attributed from the receipt and sender balances, and the buckets of A, B and C are read before and after.
- * The official TargetedSponsor control for Account B is sent only with --control as well, and always last.
+ * The official ChallengeSponsor control for Account B (ReferenceApp.run) is sent only with --control as well, and always last.
  *
  * Steps that touch Account B are never forced: B sends only what preflight approves.
  */
@@ -50,7 +50,7 @@ export interface Probe {
   from: Role;
   /** sponsored: a 0x53 with our sponsor (or the official one) as payer. direct-willpay: a normal tx calling willPay. */
   kind: "sponsored" | "direct-willpay";
-  payer: "gasket" | "targeted";
+  payer: "gasket" | "challenge";
   target: "counter" | "sponsor" | "control";
   sig: string;
   args: string[];
@@ -261,10 +261,10 @@ export function buildPlan(o: PlanOptions): Probe[] {
     plan.push({
       id: "CTL2",
       boundary: "control",
-      title: `B sends the required control on the official TargetedSponsor (${o.control.signature})`,
+      title: `B sends the required control on ChallengeSponsor -> ReferenceApp (${o.control.signature})`,
       from: "B",
       kind: "sponsored",
-      payer: "targeted",
+      payer: "challenge",
       target: "control",
       sig: o.control.signature,
       args: o.control.args,
@@ -342,8 +342,11 @@ export function predictionOf(p: Probe, pf: PreflightResult): { predicted: Expect
 
 // ---- snapshots --------------------------------------------------------------------------------------
 
-const targetedAbi = parseAbi([
-  "function sponsoredTarget(address) view returns (address)",
+const challengeAbi = parseAbi([
+  "function remainingBudgetWei(address) view returns (uint256)",
+  "function allowedTarget() view returns (address)",
+  "function allowedSelector() view returns (bytes4)",
+  "function paused() view returns (bool)",
   "function lockedBalance() view returns (uint256)",
 ]);
 
@@ -382,14 +385,16 @@ async function snapshot(ctx: Ctx) {
       return { id: b.id, budgetPerPeriod, spent, period };
     }),
   );
-  let official: { sponsor: Address; lockedBalance?: bigint; targetOfB?: Address } | undefined;
+  let official: { sponsor: Address; lockedBalance?: bigint; allowedTarget?: Address; remainingB?: bigint; paused?: boolean } | undefined;
   if (ctx.hasRole("B")) {
-    const ts = ATLANTIC.targetedSponsor;
-    const [lockedBalance, targetOfB] = await Promise.all([
-      ctx.pub.readContract({ address: ts, abi: targetedAbi, functionName: "lockedBalance" }).catch(() => undefined),
-      ctx.pub.readContract({ address: ts, abi: targetedAbi, functionName: "sponsoredTarget", args: [ctx.account("B").address] }).catch(() => undefined),
+    const cs = ATLANTIC.challengeSponsor;
+    const [lockedBalance, allowedTarget, remainingB, isPaused] = await Promise.all([
+      ctx.pub.readContract({ address: cs, abi: challengeAbi, functionName: "lockedBalance" }).catch(() => undefined),
+      ctx.pub.readContract({ address: cs, abi: challengeAbi, functionName: "allowedTarget" }).catch(() => undefined),
+      ctx.pub.readContract({ address: cs, abi: challengeAbi, functionName: "remainingBudgetWei", args: [ctx.account("B").address] }).catch(() => undefined),
+      ctx.pub.readContract({ address: cs, abi: challengeAbi, functionName: "paused" }).catch(() => undefined),
     ]);
-    official = { sponsor: ts, lockedBalance, targetOfB };
+    official = { sponsor: cs, lockedBalance, allowedTarget, remainingB, paused: isPaused };
   }
   return {
     takenAt: new Date().toISOString(),
@@ -445,14 +450,8 @@ export interface StepRecord {
 async function resolveTarget(ctx: Ctx, p: Probe): Promise<Address> {
   if (p.target === "counter") return ctx.resolve("counter");
   if (p.target === "sponsor") return ctx.sponsor();
-  const t = await ctx.pub.readContract({
-    address: ATLANTIC.targetedSponsor,
-    abi: targetedAbi,
-    functionName: "sponsoredTarget",
-    args: [ctx.account("B").address],
-  });
-  if (/^0x0{40}$/i.test(t)) throw new Error("TargetedSponsor has no target for Account B (sponsoredTarget(B) is zero): is B a registered challenge account?");
-  return t;
+  // Step 2: the B control is the fixed ReferenceApp paid by ChallengeSponsor (no sponsoredTarget lookup).
+  return ATLANTIC.referenceApp;
 }
 
 /** The control signature must exist in the target's code, or B would send a call that cannot succeed. */
@@ -464,7 +463,7 @@ async function selectorPresent(ctx: Ctx, target: Address, signature: string): Pr
 
 async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepRecord> {
   const account = ctx.account(p.from);
-  const payer = p.payer === "gasket" ? ctx.sponsor() : ATLANTIC.targetedSponsor;
+  const payer = p.payer === "gasket" ? ctx.sponsor() : ATLANTIC.challengeSponsor;
   const to = await resolveTarget(ctx, p);
   const data = encodeCall(p.sig, p.args);
   const maxGas = BigInt(ctx.cfg.policy.maxGasLimit);
@@ -625,7 +624,7 @@ export async function verify(ctx: Ctx, flags: Flags) {
   );
   const before = await snapshot(ctx);
   for (const a of before.accounts) console.log(`  ${a.role} ${a.address}  balance ${phrs(a.balance)}  bucket ${a.bucket || "none"}  remaining ${phrs(a.remaining ?? 0n)}`);
-  console.log(`  sponsor locked ${phrs(before.sponsor.lockedInRegistry)}; official target for B: ${before.official?.targetOfB ?? "unknown"}\n`);
+  console.log(`  sponsor locked ${phrs(before.sponsor.lockedInRegistry)}; ChallengeSponsor allowedTarget ${before.official?.allowedTarget ?? "unknown"}, B remaining ${before.official?.remainingB !== undefined ? phrs(before.official.remainingB) : "unknown"}\n`);
 
   const steps: StepRecord[] = [];
   for (const p of plan) {
@@ -635,7 +634,7 @@ export async function verify(ctx: Ctx, flags: Flags) {
     } catch (e) {
       rec = {
         id: p.id, kind: p.kind, boundary: p.boundary, title: p.title, account: p.from, sender: ctx.account(p.from).address,
-        payer: p.payer === "gasket" ? ctx.sponsor() : ATLANTIC.targetedSponsor, expected: p.expect, expectedReason: p.expectReason,
+        payer: p.payer === "gasket" ? ctx.sponsor() : ATLANTIC.challengeSponsor, expected: p.expect, expectedReason: p.expectReason,
         predicted: "refused", predictionMatches: false, sent: false, checks: [], pass: false,
         error: e instanceof Error ? e.message : String(e),
       };

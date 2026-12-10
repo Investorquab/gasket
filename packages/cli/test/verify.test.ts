@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { Attribution } from "@gasket/sdk";
 import { type Probe, buildPlan, checksFor, meets, outcomeOf } from "../src/verify.js";
 
-const base = { defaultBucket: 0, hasSigner: true, control: { signature: "increment(uint256)", args: ["1"] } };
+const base = { defaultBucket: 0, hasSigner: true, control: { signature: "run(uint256)", args: ["1"] } };
 
 describe("buildPlan", () => {
   it("covers boundary A and B, then B's controls, with the official control last", () => {
     const plan = buildPlan({ ...base, accessMode: "OPEN", officialControl: true });
     expect(plan.map((p) => p.id)).toEqual(["A0", "A1", "A2", "A3a", "A3b", "B1", "B2a", "B2b", "B2c", "B2d", "CTL1", "CTL2"]);
-    expect(plan.at(-1)!.payer).toBe("targeted");
-    expect(plan.filter((p) => p.payer === "targeted")).toHaveLength(1);
+    expect(plan.at(-1)!.payer).toBe("challenge");
+    expect(plan.filter((p) => p.payer === "challenge")).toHaveLength(1);
   });
 
   it("never forces a step from Account B, and B appears only in the controls", () => {
@@ -25,7 +25,7 @@ describe("buildPlan", () => {
 
   it("leaves the official control out unless asked", () => {
     const plan = buildPlan({ ...base, accessMode: "OPEN", officialControl: false });
-    expect(plan.some((p) => p.payer === "targeted")).toBe(false);
+    expect(plan.some((p) => p.payer === "challenge")).toBe(false);
   });
 
   it("expects the reason that the contract checks first in each access mode", () => {
@@ -146,7 +146,7 @@ describe("direct mode (sponsor below the water level)", () => {
   it("keeps the A cases and C's refusal as direct calls, and leaves out what needs a real 0x53", () => {
     expect(plan.map((p) => p.id)).toEqual(["A0", "A1", "A2", "A3a", "A3b", "B2b", "B2c", "CTL2"]);
     for (const id of ["A0", "A1", "A2", "A3a", "A3b", "B2b", "B2c"]) expect(by(id)!.kind).toBe("direct-willpay");
-    expect(by("CTL2")!.kind).toBe("sponsored"); // the official control uses the funded TargetedSponsor
+    expect(by("CTL2")!.kind).toBe("sponsored"); // the official control uses the funded ChallengeSponsor
   });
 
   it("A0 spoofs the sender and expects WRONG_CALLER", () => {

@@ -1,0 +1,53 @@
+{
+  "rpc": "https://atlantic.dplabs-internal.com",
+  "chainId": 688689,
+  "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+  "deployCounter": true,
+  "policy": {
+    "periodSeconds": 86400,
+    "maxGasLimit": 300000,
+    "maxFeePerGasGwei": "1",
+    "maxCallsPerWindow": 0,
+    "windowSeconds": 0,
+    "cooldownSeconds": 0,
+    "maxStrikes": 3,
+    "strikeCooldown": 3600,
+    "globalCapPerPeriodPhrs": "0",
+    "minLockedBalancePhrs": "0"
+  },
+  "callRules": [
+    {
+      "target": "counter",
+      "signature": "increment(uint256)"
+    }
+  ],
+  "buckets": [
+    {
+      "id": 1,
+      "budgetPhrs": "0.02",
+      "accounts": [
+        "$A"
+      ]
+    },
+    {
+      "id": 2,
+      "budgetPhrs": "0.02",
+      "accounts": [
+        "$B"
+      ]
+    }
+  ],
+  "defaultBucket": 0,
+  "accessMode": "OPEN",
+  "ackTargets": [
+    "counter"
+  ],
+  "control": {
+    "signature": "run(uint256)",
+    "args": [
+      "1"
+    ]
+  },
+  "sponsor": "0x56fd969563db3baab5ea5820794f0421a931bc63",
+  "counter": "0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac"
+}
