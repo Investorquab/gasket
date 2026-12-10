@@ -18,3 +18,7 @@ contracts/cache/
 contracts/broadcast/
 # Evidence runs keep only the committed, reviewed copy
 reports/
+
+# landing page build artifacts (keep the site, drop the checker output)
+site/.taste-skill/
+site/shots/
