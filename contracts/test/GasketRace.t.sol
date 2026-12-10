@@ -12,9 +12,10 @@ import {Reason} from "../src/GasketTypes.sol";
 ///      exactly the number of slots win, every other racer is refused GLOBAL_CAP, and `globalSpent`
 ///      never passes the cap. SponsorSim runs same-block calls in call order, which is the race.
 ///
-///      This proves the race on Gasket's own global cap, offline and reproducibly. The starter kit's
-///      live challenge:03 runs the same idea against a shared race-pool sponsor whose address is not
-///      yet published (asked 2026-12-10, see docs/research/RESEARCH.md); wire it in once known.
+///      This proves the race on Gasket's own global cap, offline and reproducibly, and is the evidence
+///      for the optional challenge:03. The organiser confirmed (2026-12-10, see docs/research/RESEARCH.md)
+///      there is no shared public race-pool sponsor, so there is no live step to wire in; a live run would
+///      need our own shared-quota sponsor and Track 1 funding. The developer chose this offline proof.
 contract GasketRaceTest is GasketFixture {
     function setUp() public {
         _setUpSim();
