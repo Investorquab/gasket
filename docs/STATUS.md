@@ -79,7 +79,9 @@ Expected: 73 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil
 Done (2026-12-08): `README.md` (rewritten), `docs/POLICY_GUIDE.md`, `docs/REVIEWER.md`, `AI_USAGE.md`. Links checked, no em dashes, numbers from `private/evidence/pnpm-check-2026-12-08.txt`.
 
 Still to do:
-- README: add the landing page URL at the top once the developer has one (never invent it); add the final evidence links.
+- README: add the final evidence links after the live run.
+
+Done (2026-12-10): landing page live at https://investorquab.github.io/gasket/ (static page in `site/`, deployed by `.github/workflows/pages.yml`). Linked at the README top and set as the repo's website (About box). The design kit assets under `site/assets/` are pruned to the ~450 KB the page loads.
 
 Done (2026-12-10):
 - `docs/FEE_ATTRIBUTION.md`: written. Method (reservation vs settlement, sender side `solveSenderGas`, payer side `reconcilePayer`, included refusals) plus a worked example from the real FaucetSponsor tx `0xbda4…e2fe` (committed fixture `packages/sdk/test/fixtures/atlantic-0x53.json`: settled 0.000083316 PHRS, reserved 0.00015). The live A/B/C per-tx table comes from the final evidence run.

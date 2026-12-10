@@ -4,8 +4,11 @@
 
 Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `willPay` policy contract), on Pharos Atlantic testnet (chain `688689`).
 
+**Landing page: https://investorquab.github.io/gasket/**
+
 | | |
 | --- | --- |
+| Landing page | https://investorquab.github.io/gasket/ |
 | Contract | [`GasketSponsor`](contracts/src/GasketSponsor.sol): 9 composable rules, reason codes, config kept in step with the SponsorRegistry |
 | Live on Atlantic | sponsor [`0x56fd…bc63`](https://atlantic.pharosscan.xyz/address/0x56fd969563db3baab5ea5820794f0421a931bc63), counter [`0x9d78…2dac`](https://atlantic.pharosscan.xyz/address/0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)) |
 | Tests | 73 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, and a 5-test security suite), 28 SDK tests, 32 CLI tests: `pnpm check` |
