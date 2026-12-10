@@ -2,7 +2,15 @@
 
 **Update this file whenever you finish a step or stop.** The next agent starts here.
 
-Last updated: 2026-12-08, end of build session 2. Challenge window 2026-12-07 to 2026-12-17; submissions close on challenge day 8 (around 2026-12-14, confirm on the form). A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). Nothing has been pushed (no remote exists yet).
+Last updated: 2026-12-10. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). Nothing has been pushed (no remote exists yet).
+
+### Changed 2026-12-10 (this session)
+
+- Recorded Step 2 in `docs/research/RESEARCH.md` (addresses, ABIs, funding by email, submission rules, deadlines).
+- `verify` CTL2 now targets **ChallengeSponsor -> ReferenceApp.run(1)** (not `sponsoredTarget(B)`); the snapshot reads B's `remainingBudgetWei`. Added `ATLANTIC.challengeSponsor` / `.referenceApp`; config `control` default is `run(uint256)`. Verify tests updated (payer label `challenge`).
+- `PaymentContext` field 6 renamed to the canonical `effectivePriorityFeePerGas` (positional, no behaviour change; SDK keeps its local key).
+- REVIEWER.md and README point at the new control. `pnpm check` green (64 contract + 28 SDK + 32 CLI).
+- **Not done:** token label is still "PHRS" in code and some docs (cosmetic, same native token as PROS); the live run still needs the developer; the Track 1 funding email is not yet sent.
 
 ## How to check everything still works
 
@@ -58,7 +66,7 @@ Expected: 64 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil
 1. Developer fills `.env` (copy `packages/cli`'s `gasket init` output or the root `.env.example`): `DEPLOYER_PRIVATE_KEY` (funded with a little PHRS), `PRIVATE_KEY_A/B/C`, `VOUCHER_SIGNER_PRIVATE_KEY`, optionally `PHAROS_RPC_URL` (ZAN or Alchemy).
 2. `pnpm gasket deploy` (dry run), then `--broadcast`. `pnpm gasket fund 0.05 --broadcast`.
 3. `pnpm gasket preflight --from $A` should PASS. `pnpm gasket verify` (dry run) must show no `<- differs` except possibly CTL2.
-   - CTL2 needs the reference app's function: `sponsoredTarget(B)` gives the target, and `control.signature` in `gasket.config.json` must name a function in its code (the default `increment(uint256)` is an **assumption**; verify refuses to send B if the selector is not in the bytecode). No TargetedSponsor logs existed in the 60,000 blocks before 2026-12-07 23:50, so there was no live example to copy. Ask in the FAQ or read B's target code once B is assigned.
+   - CTL2 is now fixed by Step 2: B's clean control is **`ReferenceApp.run(1)`** (`0x8C8b…0983`, `run(uint256)` pure, 0 reverts `ZeroInput()`, no event) paid by **ChallengeSponsor** (`0xfa21…431B`). No `sponsoredTarget` lookup. Evidence is the receipt plus `QuotaReserved` and B's `remainingBudgetWei` before/after. Addresses and ABI in RESEARCH.md (2026-12-10); confirm on-chain before broadcasting.
    - Then `pnpm gasket verify --broadcast`. Review `reports/run-*/`. If clean, run once more with `--broadcast --control` only if the official control is still missing (it spends B's fixed quota: one clean control is enough).
    - `pnpm gasket evidence`, read `evidence/run-*/SUBMISSION_PROOF.md`, commit it.
 4. Check: the first deploy also confirms `evm_version = cancun` works on Atlantic (a failure here means switching to `paris` or `shanghai` in `contracts/foundry.toml`).
@@ -90,23 +98,25 @@ Plan items 1 to 4 are **done** (2026-12-08):
 
 Next (needs the developer's yes, live transactions):
 - Withdraw the old sponsor's 0.065 PHRS (`requestWithdraw` of the full balance, claim after the unlock block), redeploy the fixed contract, then run `gasket verify --broadcast` (auto direct mode) with the throwaway accounts as an Atlantic rehearsal. A pays its own gas for direct calls (about 0.0001 PHRS each); C has 0.003.
-- With the assigned accounts: the same run, plus the official B control with `--control` once `sponsoredTarget(B)` and its function are known.
+- With the assigned accounts: the same run, plus the official B control with `--control`: `ReferenceApp.run(1)` paid by ChallengeSponsor (known since Step 2, 2026-12-10).
 Still open: 5. shared funding (`fund(bucketId)`).
 Not worth it now: web dashboard, USD caps, ERC-4337 layers, a sponsor marketplace.
 
 Facts learned: activation = the account exists in state (errcode 80004 before); a refused 0x53 can be included with status 0 and the sender pays; withdrawal is full-balance only, claimable after 256 blocks; reference app guess `0xd06db5794b87cb44e68ac9a17bcfba096badf32d` with `mint(uint256)` (unconfirmed, check against `sponsoredTarget(B)`). Sources are in the research agents' reports, summarised in RESEARCH.md where verified by us.
 
-## Open questions (ask in the challenge FAQ / Discord, record answers here)
+## Open questions
 
-- **Asked 2026-12-08 (developer posted it):** the water level formula, PHRS for self-deployed sponsors, whether TargetedSponsor evidence is acceptable instead, and the reference app function.
+**Answered by Step 2 (2026-12-10, see `docs/research/RESEARCH.md`):**
+- Reference app / B control: `ReferenceApp.run(1)` paid by ChallengeSponsor. No `sponsoredTarget` any more.
+- Self-deployed sponsor funding: email `code@pharos.xyz` subject `Track 1 funding: <team>` by 2026-12-16 UTC+8; reviewed before funding.
+- Sim + shared-sponsor evidence acceptable: yes. Two boundaries (at least one on-chain, via receipt or `remainingBudgetWei` at stated blocks), plus the B control.
+- PaymentContext field 6: canonically `effectivePriorityFeePerGas` (not `contextFlags`, not `maxPriorityFeePerGas`); our order was right.
+- Activation: an account with any prior transaction is activated. Detect by preflight.
+- Water level: no exact formula published; round figures are ~200 PROS at 10 gwei, ~400 at 20 gwei (scales with the cap, as we measured).
+- RPC: default public RPC 500 req/5 min, 64 pending/sender; use a free ZAN or Alchemy URL.
 
-- **Activation:** a confirmed sponsored tx came from a nonce-0 address, so "activated = nonce > 0" may be wrong. How is activation checked?
-- **Version:** Atlantic runs v19 since 2026-12-02; the campaign baseline is v18.0. Any sponsorship behaviour change?
-- **Refused requests:** rejected by the node, or included and charged to the sender? Are `willPay` writes kept on refusal? (Gasket is correct either way.)
-- **Gas cap inside `willPay`** during validation? Keep `willPay` lean until known.
-- **Micro-pool** for bonus C: address and access. (`verify` has no bonus C step yet; add it once the address is known.)
-- **Water level:** the exact minimum locked balance for a sponsor (errcode 164), and whether it depends on the gas price cap.
-- **Reference app ABI** for the B control: which function on `sponsoredTarget(B)` takes the positive integer?
+**Still open:**
+- **Race-pool sponsor** address for the optional `challenge:03` ("Concurrent Last-1-Slot Race"): the kit leaves `racePoolSponsor` / `PHAROS_RACE_POOL_SPONSOR` blank. (The old "micro-pool bonus C" framing is gone.) Ask only if we attempt the bonus.
 - **Registry withdrawal:** exact semantics of `withdraw(uint256)` and `claim()` (inferred from bytecode selectors).
 - Multiple submissions per person?
 

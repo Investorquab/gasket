@@ -108,7 +108,7 @@ For one transaction: its type, payer field, receipt, fee, the sender's balance c
 
 ## The official Account B control
 
-The required control (`CTL2`) runs on the shared TargetedSponsor `0x78e4F60a08118F57b63f063bAC296cC38a4adA66` and only works for the B account the organisers assigned: `sponsoredTarget(B)` returns B's reference app. Set `"control": { "signature": "<function>", "args": ["1"] }` in `gasket.config.json` to that app's function (a positive integer succeeds; 0 reverts). `verify` checks that the function exists in the app's code before B may send, and B never sends anything preflight predicts will fail.
+The required control (`CTL2`) is B's clean success transaction. Since Step 2 (2026-12-10) it runs on the shared **ChallengeSponsor** `0xfa219F1493D5ee63cEbC266327E40F0A299D431B`, which pays B's call to the fixed **ReferenceApp** `0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983`: `run(1)` (`run(uint256)`, a positive integer succeeds, 0 reverts `ZeroInput()`). B needs a quota on ChallengeSponsor (0.01 PROS, assigned by the organisers). The default `"control": { "signature": "run(uint256)", "args": ["1"] }` in `gasket.config.json` already matches; `verify` checks the function exists in the app's code before B may send, and B never sends anything preflight predicts will fail. Evidence is B's receipt plus its `remainingBudgetWei` on ChallengeSponsor before and after.
 
 ```bash
 pnpm gasket verify --broadcast --control

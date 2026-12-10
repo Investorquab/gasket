@@ -146,7 +146,7 @@ Every command that sends a transaction is a dry run unless `--broadcast` is give
 | A3a, A3b | A sends gas over the cap, or 1 wei of value | refused, `GAS_LIMIT_TOO_HIGH`, `VALUE_NOT_ALLOWED` |
 | B1 | A's approved call reverts | the sponsor pays, A's bucket is charged (expected protocol behaviour) |
 | B2a-d | A sponsored, A calls `willPay` directly, C refused, A sponsored again | each fee traced to its payer; B untouched |
-| CTL1, CTL2 | B: one clean call on our sponsor, then the official control on TargetedSponsor (`--control`, always last) | sponsored, success |
+| CTL1, CTL2 | B: one clean call on our sponsor, then the official control on ChallengeSponsor (ReferenceApp.run(1), `--control`, always last) | sponsored, success |
 
 Account B never sends a forced or predicted-to-fail transaction, and the run stops before B if any earlier step failed. When the sponsor cannot take `0x53` (below the water level), `verify` switches to **direct mode**: the refusal cases become ordinary transactions calling `willPay`, whose receipts carry the `Refused` event and its reason code; cases that need a real `0x53` are left out and the run says so.
 
