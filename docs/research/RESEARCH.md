@@ -125,3 +125,41 @@ So the node passes the spec's order. With the old names, Gasket would have read 
 **2026-12-08, organiser reply (Discord):** "The water-level formula is M x G x maxGasPrice." For the B control: read `sponsoredTarget(B)` on TargetedSponsor and check that app's ABI or source for the function; use a positive integer (0 reverts). PHRS for self-deployed sponsors and local simulation as evidence: they will ask the tech team. From the spec: M and G come from chain config (`consensus.max_block_txs_size` = 1000 on Atlantic per another entrant's read of `0x3100…0000`), so W = 1000 x G x P; our bound puts G between 10.8M and 50M. Also from the spec: a vault with a pending withdrawal is not eligible, and top-ups or cap changes take effect from the next block.
 
 **2026-12-08, the water level scales with the sponsor's gas price cap.** Same sponsor, 0.065 PHRS locked, `eth_estimateGas` with `payer`, changing only the registry cap (via `setConfig`): 20, 1, 0.07, 0.06, 0.01, 0.007 and 0.006 gwei all fail with `TX_SPONSOR_BELOW_WATER_LEVEL`; 0.001 gwei passes (estimate 178,448 gas). An explicit `gas` field changes nothing. So the minimum locked balance is about `maxGasPriceOf(sponsor) × K`, with K between 1.08e10 and 6.5e10 gas (the official sponsors, 20 gwei cap and about 1,000 PHRS locked, bound K at 5e10 or less). The cap cannot usefully go below the base fee (1 gwei), so **a self-deployed sponsor needs roughly 11 to 50 PHRS locked** before the node accepts any request for it. K itself is an inference from these points, not a published value: ask in the FAQ. The old sponsor estimated fine because its cap was 0.
+
+## 2026-12-10, Step 2 opened: "build and verify" (Step 2 guide + starter kit v0.20.0)
+
+Source: the organiser's Step 2 guide (gist `code-tsao/92d422995552b995c03150009f3c9249`, "Step 2 is live: build and verify") and starter kit v0.20.0, both read over the web on 2026-12-10. Addresses and ABIs below come from the kit's `config.atlantic.json`, `contracts/ChallengeSponsor.sol` and `contracts/ReferenceApp.sol`. Not re-verified on-chain yet: confirm with `eth_getCode` / `eth_call` before the live run.
+
+**The model changed.** Step 2 replaces the per-wallet `sponsoredTarget(B)` map on TargetedSponsor with a shared, quota-metered sponsor and one fixed target:
+
+| Contract | Address | Role |
+| --- | --- | --- |
+| ChallengeSponsor | `0xfa219F1493D5ee63cEbC266327E40F0A299D431B` | carries the A/B/C quotas; approves exactly one call to its `allowedTarget` with `allowedSelector`, zero value, `gasLimit <= maxGasLimitPerTx`; reserve `gasLimit * maxFeePerGas` |
+| ReferenceApp | `0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983` | the only allowed target. `run(uint256 input) pure returns (uint256)`: returns input, reverts `ZeroInput()` on 0, emits no event. Also `ping() pure returns (bool)` |
+| FaucetSponsor | `0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356` | Step 1 warmup, unchanged |
+| TargetedSponsor | `0x78e4F60a08118F57b63f063bAC296cC38a4adA66` | still exists (allowlisted contracts, no per-wallet quota), but is no longer the B control |
+| SponsorRegistry | `0x6971878d08a820dcd2ac83a879752788ade4f6c5` | unchanged |
+
+ChallengeSponsor read surface: `remainingBudgetWei(address) view returns (uint256)` (per-wallet quota, in wei of reservation), `allowedTarget()`, `allowedSelector()`, `maxGasLimitPerTx()`, `paused` (bool), `lockedBalance()`, `vaultStatus() returns (lockedWei, maxGasPriceWei, pendingExitWei, exitReadyBlock)`, and a read-only preview `checkPayment(ctx) returns (Decision, reserveWei, remainingWei)`. Approval event: `QuotaReserved(sender, nonce, reservedWei, remainingWei)`.
+
+**Quotas (ChallengeSponsor):** A 0.02, B 0.01, C 0 PROS. A is for experiments, B is the clean-success control sent once and reused, C is the 0-budget rejection wallet. Top-ups are requested in the group; a `run(1)` at 10 gwei reserves about 0.000535 PROS, a `run(0)` probe about 0.0015 PROS.
+
+**B control (answers the open question):** ChallengeSponsor pays B's `ReferenceApp.run(1)`. There is no `sponsoredTarget` lookup any more. `run` is `pure`, so the control's evidence is the receipt (status 0x1) plus `QuotaReserved` and B's `remainingBudgetWei` before and after. The B control does not count as a boundary.
+
+**PaymentContext field 6 (answers the open question):** canonical name is `effectivePriorityFeePerGas` (kit ISponsor.sol, v0.19.0). Not `contextFlags`, not `maxPriorityFeePerGas`. Same 8-field order and types we already use, so our positional reads were correct; the contract interface is renamed to match (2026-12-10). The SDK keeps the local key `maxPriorityFeePerGas` (viem encodes the tuple by position).
+
+**Token:** the kit declares the native token symbol `PROS` (chain 688689), and all budgets are quoted in PROS. Our earlier notes say PHRS (from the challenge Notion page). Treat PROS as the Step 2 term; the two name the same native gas token. Code still labels it PHRS in places (cosmetic, tracked in STATUS).
+
+**Water level:** the guide gives round figures, roughly 200 PROS locked at a 10 gwei cap and 400 PROS at 20 gwei. This matches our 2026-12-08 bound of about 11 to 50 at 1 gwei. No exact formula is published ("hackathon style, won't detail"). A self-deployed Track 1 sponsor needs funding above this; request it by email (below).
+
+**Funding (answers the open question):** not via the form. Email `code@pharos.xyz`, subject `Track 1 funding: <team>`, by Wed Dec 16 23:59 UTC+8. Include the public repo, the sponsor address (or "not deployed yet") and the gas-price cap. Code is reviewed by AI and the Pharos team before funding. A lower cap means a lower water level, so state 1 gwei. Until funded, prove rules locally and meet the on-chain requirement against ChallengeSponsor. BYO wallets: email `BYO wallets: <team>` with A and B addresses and a signature of `Pharos Step 2: <team>`; both must be activated.
+
+**Submission (answers "is sim + shared-sponsor evidence acceptable?"):** yes. Required: one reusable deliverable; two boundaries relevant to the work, at least one with on-chain evidence (a receipt, or `remainingBudgetWei` read at stated block heights before and after); the other boundary may be a reproducible preflight decision (inputs, decision, reason); plus one successful B control tx. Submit source, SUBMISSION_PROOF.md and evidence, no private keys. Re-run boundaries against ChallengeSponsor if you submitted earlier. Submit form: https://forms.gle/MZh3wVj4VYKg8qb36.
+
+**Activation (answers the open question):** "if the address has any initial transactions present, it is activated, like any other chain." So activation = the account has sent at least one tx. Detect by preflight, not by a nonce assumption.
+
+**RPC:** default `https://atlantic.dplabs-internal.com`, 500 req / 5 min, max 64 pending per sender. Recommended: set a free ZAN or Alchemy URL in `.env`.
+
+**Deadlines (UTC+8):** Wed Dec 16 23:59 email requests (allowlist, Track 1 funding, BYO wallets); Thu Dec 17 last allowlist batch and funding decisions; Fri Dec 18 last quota top-ups; Sat Dec 19 23:59 (15:59 UTC) submissions close; around Dec 26 winners.
+
+**Still open:** the race-pool sponsor address for the optional `challenge:03` ("Concurrent Last-1-Slot Race"); the kit leaves `racePoolSponsor` and `PHAROS_RACE_POOL_SPONSOR` blank. Bonus C as a "micro-pool" is gone; C is only the rejection wallet.
