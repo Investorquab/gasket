@@ -2,7 +2,7 @@
 
 **Update this file whenever you finish a step or stop.** The next agent starts here.
 
-Last updated: 2026-12-10. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). Nothing has been pushed (no remote exists yet).
+Last updated: 2026-12-10. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). The repo is public and pushed at https://github.com/Investorquab/gasket (through commit 062bd66); `evidence/` is not committed yet, and recent doc edits are uncommitted.
 
 ### Changed 2026-12-10 (this session)
 
@@ -11,7 +11,8 @@ Last updated: 2026-12-10. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026
 - `PaymentContext` field 6 renamed to the canonical `effectivePriorityFeePerGas` (positional, no behaviour change; SDK keeps its local key).
 - REVIEWER.md and README point at the new control. `pnpm check` green (28 SDK + 32 CLI).
 - Added the bonus **challenge:03** race boundary: `contracts/test/GasketRace.t.sol` proves the last-1-slot race on the global pool (exactly N winners, every loser refused `GLOBAL_CAP`, pool never overspent). 68 contract tests now.
-- **Not done:** token label is still "PHRS" in code and some docs (cosmetic, same native token as PROS); the live run still needs the developer; the Track 1 funding email is not yet sent; the live challenge:03 step in `verify` waits on the race-pool sponsor address (asked 2026-12-10).
+- Recorded the organiser's challenge:03 clarification in `docs/research/RESEARCH.md` (2026-12-10, relayed by the developer): there is no shared public race-pool sponsor, challenge:03 is optional, and running it live needs our own shared-quota sponsor plus a Track 1 funding email.
+- **Not done:** token label is still "PHRS" in code and some docs (cosmetic, same native token as PROS); the live run still needs the developer; the Track 1 funding email is not yet sent; **challenge:03 has no live step** (no shared race-pool sponsor exists, organiser confirmed 2026-12-10): the offline proof in `GasketRace.t.sol` is the evidence unless the developer deploys their own shared-quota sponsor.
 
 ## How to check everything still works
 
@@ -20,7 +21,7 @@ pnpm install          # once (pnpm 11; Node 22)
 pnpm check            # forge build + forge test + SDK build + typecheck + TS tests
 ```
 
-Expected: 64 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil is missing), 32 CLI tests, all passing.
+Expected: 73 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil is missing), 32 CLI tests, all passing.
 
 ## Done
 
@@ -78,9 +79,11 @@ Expected: 64 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil
 Done (2026-12-08): `README.md` (rewritten), `docs/POLICY_GUIDE.md`, `docs/REVIEWER.md`, `AI_USAGE.md`. Links checked, no em dashes, numbers from `private/evidence/pnpm-check-2026-12-08.txt`.
 
 Still to do:
-- `docs/FEE_ATTRIBUTION.md`: write it from the final evidence run (per-tx sender side plus the payer reconciliation; the FaucetSponsor tx `0xbda4…e2fe` reconciles to the wei and can serve as the worked example).
-- `audit.md`: run the attack-audit skill, keep findings with ID, severity, fix and commit. Then link it from the README's Security section.
 - README: add the landing page URL at the top once the developer has one (never invent it); add the final evidence links.
+
+Done (2026-12-10):
+- `docs/FEE_ATTRIBUTION.md`: written. Method (reservation vs settlement, sender side `solveSenderGas`, payer side `reconcilePayer`, included refusals) plus a worked example from the real FaucetSponsor tx `0xbda4…e2fe` (committed fixture `packages/sdk/test/fixtures/atlantic-0x53.json`: settled 0.000083316 PHRS, reserved 0.00015). The live A/B/C per-tx table comes from the final evidence run.
+- `audit.md`: internal audit done (attack-audit skill, one fresh-eyes subagent). 7 findings, none Critical/High. **Code changed:** F-2 `_setConfig` now rejects `maxStrikes>0 && strikeCooldown==0` (BadConfig); F-5 corrected the `cost` overflow comment. New suite `contracts/test/security/GasketAudit.t.sol` (5 tests) demonstrates F-1 (shared-pool griefing via direct `willPay`) and the F-2 fix. **73 contract tests green.** Linked from the README Security section. Full log + RoE in `private/audit/log.md`. F-1 is open-by-design (willPay is called as the sender, so a direct call cannot be told from a protocol call): mitigated by per-account buckets / VOUCHER mode and documented.
 - Then the developer pushes to a public GitHub repo and submits the form (https://forms.gle/MZh3wVj4VYKg8qb36).
 
 ### 3. Optional if time
@@ -116,8 +119,10 @@ Facts learned: activation = the account exists in state (errcode 80004 before); 
 - Water level: no exact formula published; round figures are ~200 PROS at 10 gwei, ~400 at 20 gwei (scales with the cap, as we measured).
 - RPC: default public RPC 500 req/5 min, 64 pending/sender; use a free ZAN or Alchemy URL.
 
+**Answered by the organiser (2026-12-10, see `docs/research/RESEARCH.md`):**
+- **Race-pool sponsor for the optional `challenge:03`:** there is no shared public one; `racePoolSponsor` / `PHAROS_RACE_POOL_SPONSOR` is intentionally blank. challenge:03 is optional and not required for judging. Our offline proof (`GasketRace.t.sol`) is the evidence. To run it live we would deploy our own shared-quota sponsor and email `code@pharos.xyz` for Track 1 funding. (The old "micro-pool bonus C" framing is gone.)
+
 **Still open:**
-- **Race-pool sponsor** address for the optional `challenge:03` ("Concurrent Last-1-Slot Race"): the kit leaves `racePoolSponsor` / `PHAROS_RACE_POOL_SPONSOR` blank. (The old "micro-pool bonus C" framing is gone.) Ask only if we attempt the bonus.
 - **Registry withdrawal:** exact semantics of `withdraw(uint256)` and `claim()` (inferred from bytecode selectors).
 - Multiple submissions per person?
 
