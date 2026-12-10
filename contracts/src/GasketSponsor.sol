@@ -218,7 +218,8 @@ contract GasketSponsor is ISponsor, EIP712 {
         if (rule.maxGasLimit != 0 && ctx.gasLimit > rule.maxGasLimit) return (Reason.GAS_LIMIT_TOO_HIGH, 0, 0);
         if (ctx.maxFeePerGas > cfg.maxFeePerGas) return (Reason.FEE_TOO_HIGH, 0, 0);
 
-        // Both are capped above, so this cannot overflow uint128.
+        // cost is uint256, so the multiply never overflows. Any cost at or above 2**128 is refused by the
+        // bucket check below (budgetPerPeriod is uint128), so the uint128 casts in _commit are always exact.
         cost = ctx.gasLimit * ctx.maxFeePerGas;
 
         AccountState memory a = accounts[ctx.sender];
@@ -436,6 +437,9 @@ contract GasketSponsor is ISponsor, EIP712 {
     function _setConfig(Config memory cfg) internal {
         if (cfg.periodSeconds == 0 || cfg.maxGasLimit == 0 || cfg.maxFeePerGas == 0) revert BadConfig();
         if (cfg.maxCallsPerWindow != 0 && cfg.windowSeconds == 0) revert BadConfig();
+        // Strikes with a zero cooldown never engage (the STRIKED_OUT gate compares against lastSponsoredAt +
+        // strikeCooldown), so reject that combination instead of shipping a rule that looks on but does nothing.
+        if (cfg.maxStrikes != 0 && cfg.strikeCooldown == 0) revert BadConfig();
         config = cfg;
         registry.setMaxGasPrice(cfg.maxFeePerGas);
         emit ConfigSet(cfg);
