@@ -109,7 +109,7 @@ A bucket manager (`setBucketManager`, owner only) can set budgets and members wi
 
 ## R4: cooldown and rate limit
 
-`willPay` must be deterministic, so it reads no clock: cooldowns and windows are counted in **epochs**, not seconds. The owner advances the epoch with `bumpEpoch` (or a keeper on a schedule). The config field names keep their `Seconds` suffix for ABI compatibility; their unit is epochs.
+`willPay` must be deterministic, so it reads no clock: cooldowns and windows are counted in **epochs**, not seconds. The owner advances the epoch with `gasket bump-epoch` (or a keeper on a schedule; see [`docs/EPOCH_KEEPER.md`](EPOCH_KEEPER.md)). The config field names keep their `Seconds` suffix for ABI compatibility; their unit is epochs.
 
 | Field | Meaning |
 | --- | --- |

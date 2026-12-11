@@ -7,6 +7,7 @@ import { Ctx } from "./context.js";
 import {
   type Flags,
   attributeCmd,
+  bumpEpochCmd,
   checkAccount,
   configure,
   deploy,
@@ -14,6 +15,7 @@ import {
   init,
   preflightCmd,
   sendCmd,
+  setEpochCmd,
   status,
   voucherCmd,
 } from "./commands.js";
@@ -30,7 +32,9 @@ Usage: gasket <command> [args] [--flags]
                                         buckets and members, ack targets, voucher signer, access mode.
                                         Shows the plan first; entries removed from the config are revoked
   fund <PHRS> [--broadcast]             lock PHRS for the sponsor in the SponsorRegistry
-  status [--json]                       sponsor state: caps, buckets, locked balance
+  bump-epoch [--broadcast]              advance the epoch by one (rolls budgets, windows, cooldowns). Owner only
+  set-epoch <n> [--broadcast]           set the epoch marker directly (owner only)
+  status [--json]                       sponsor state: caps, buckets, locked balance, current epoch
   check-account <addr|$A|$B|$C>         an account's bucket, remaining budget and strikes
   preflight [args] [--from $A] [--to counter] [--sig "increment(uint256)"] [--voucher] [--payer <addr>]
                                         free checks before signing: target, gas, approval, budget
@@ -84,6 +88,10 @@ async function main() {
       return configure(ctx, flags);
     case "fund":
       return fund(ctx, positional[0], flags);
+    case "bump-epoch":
+      return bumpEpochCmd(ctx, flags);
+    case "set-epoch":
+      return setEpochCmd(ctx, positional[0], flags);
     case "status":
       return status(ctx, flags);
     case "check-account":

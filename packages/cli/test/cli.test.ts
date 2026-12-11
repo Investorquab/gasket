@@ -16,6 +16,11 @@ describe("argument parsing", () => {
     expect(r.flags.voucher).toBe(true);
     expect(r.positional).toEqual(["2"]);
   });
+
+  it("parses the epoch keeper commands", () => {
+    expect(parseArgs(["bump-epoch", "--broadcast"])).toMatchObject({ cmd: "bump-epoch", positional: [], flags: { broadcast: true } });
+    expect(parseArgs(["set-epoch", "5", "--broadcast"])).toMatchObject({ cmd: "set-epoch", positional: ["5"], flags: { broadcast: true } });
+  });
 });
 
 describe("encodeCall", () => {

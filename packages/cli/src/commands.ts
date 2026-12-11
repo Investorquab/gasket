@@ -265,6 +265,35 @@ export async function fund(ctx: Ctx, amount: string | undefined, flags: Flags) {
   console.log(`  ${txUrl(hash)}\n  locked balance now ${phrs(locked)}`);
 }
 
+// ---- epoch (keeper) --------------------------------------------------------------------------------
+
+/** Advance the sponsor's period marker by one. willPay reads currentEpoch, not the block clock, so a keeper
+ *  bumps this on a schedule to roll budgets, rate windows and strike cool-offs forward. Owner only. */
+export async function bumpEpochCmd(ctx: Ctx, flags: Flags) {
+  const sponsor = ctx.sponsor();
+  const cur = (await ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "currentEpoch" })) as bigint;
+  console.log(`Bump epoch on ${sponsor}: ${cur} -> ${cur + 1n}`);
+  if (!flags.broadcast) return console.log("Dry run. Add --broadcast to send (owner only).");
+  const w = ctx.wallet("DEPLOYER");
+  const hash = await w.writeContract({ address: sponsor, abi: gasketAbi, functionName: "bumpEpoch", account: w.account!, chain: ctx.chain });
+  await ctx.pub.waitForTransactionReceipt({ hash });
+  const now = (await ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "currentEpoch" })) as bigint;
+  console.log(`  ${txUrl(hash)}\n  current epoch now ${now}`);
+}
+
+/** Set the sponsor's period marker directly. Use monotonically. Owner only. */
+export async function setEpochCmd(ctx: Ctx, value: string | undefined, flags: Flags) {
+  if (value === undefined) throw new Error("usage: gasket set-epoch <n> [--broadcast]");
+  const epoch = BigInt(value);
+  const sponsor = ctx.sponsor();
+  console.log(`Set epoch on ${sponsor} to ${epoch}.`);
+  if (!flags.broadcast) return console.log("Dry run. Add --broadcast to send (owner only).");
+  const w = ctx.wallet("DEPLOYER");
+  const hash = await w.writeContract({ address: sponsor, abi: gasketAbi, functionName: "setEpoch", args: [epoch], account: w.account!, chain: ctx.chain });
+  await ctx.pub.waitForTransactionReceipt({ hash });
+  console.log(`  ${txUrl(hash)}\n  current epoch now ${epoch}`);
+}
+
 // ---- status / check-account -------------------------------------------------------------------------
 
 export async function status(ctx: Ctx, flags: Flags) {
