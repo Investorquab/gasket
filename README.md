@@ -11,7 +11,7 @@ Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `
 | Landing page | https://investorquab.github.io/gasket/ |
 | Contract | [`GasketSponsor`](contracts/src/GasketSponsor.sol): 9 composable rules, reason codes, config kept in step with the SponsorRegistry |
 | Live on Atlantic | sponsor [`0x56fd…bc63`](https://atlantic.pharosscan.xyz/address/0x56fd969563db3baab5ea5820794f0421a931bc63), counter [`0x9d78…2dac`](https://atlantic.pharosscan.xyz/address/0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)) |
-| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 28 SDK tests, 32 CLI tests: `pnpm check` |
+| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 28 SDK tests, 32 CLI tests, 7 voucher-service tests: `pnpm check` |
 | Tooling | TypeScript SDK and the `gasket` CLI: deploy, configure, fund, preflight, send, attribute, verify, evidence |
 | Protocol findings | 5 Atlantic behaviours checked on-chain and recorded with sources in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) |
 
@@ -184,6 +184,7 @@ flowchart LR
 - [`contracts/test/sim/`](contracts/test/sim): SponsorSim runs `0x53` semantics inside Foundry (node checks, `willPay` as the sender, writes that persist through a revert, settlement). `SponsorBoundarySuite` is reusable: inherit it and any sponsor gets the boundary cases as tests. See [`docs/SPONSORSIM.md`](docs/SPONSORSIM.md).
 - [`packages/sdk`](packages/sdk): `0x53` encode, sign, decode and recover (rebuilds two real Atlantic transactions byte for byte), preflight, funding, attribution, vouchers, reason codes.
 - [`packages/cli`](packages/cli): the `gasket` command.
+- [`packages/voucher-service`](packages/voucher-service): an x402 gas station. A zero-PHRS agent pays a little USDC over x402 and gets an EOA-signed sponsorship voucher, then sends its own sponsored transaction. Off-chain; it never touches `willPay`.
 
 ## Security
 
@@ -254,8 +255,11 @@ contracts/
 packages/
   sdk/                 @gasket/sdk
   cli/                 the gasket command
+  voucher-service/     x402 gas station: pay USDC, get a sponsorship voucher
 docs/
   POLICY_GUIDE.md      how to configure each rule
+  POLICY_COMPLIANCE.md the three Atlantic rules mapped to code and proofs
+  EPOCH_KEEPER.md      the epoch model and the keeper
   REVIEWER.md          reproduce the boundary run with fresh accounts
   SPONSORSIM.md        how the simulator models Pharos, and its limits
   PRODUCT.md           the specification

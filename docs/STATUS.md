@@ -15,6 +15,7 @@ The organiser reviewed `GasketSponsor.sol` for Track 1 vault funding and put it 
 - Docs updated: `README`, `docs/PRODUCT.md`, `docs/POLICY_GUIDE.md`, `audit.md`.
 - **Compliance proof added:** `docs/POLICY_COMPLIANCE.md` maps each of the three policy rules to code and to the starter-kit rule text, and `test/security/GasketPolicy.t.sol` (2 tests) proves `willPay` approves even when every registry read reverts (no external call) and that wall-clock time never rolls a budget (no clock read). `forge lint src/` is clean (no block-timestamp finding). 75 contract tests now.
 - **Epoch keeper added:** `gasket bump-epoch` and `gasket set-epoch <n>` commands (owner-only, dry run unless `--broadcast`), plus `docs/EPOCH_KEEPER.md` (how the epoch model works and how to run a cron/loop keeper). `status` now shows the current epoch. New parse test in `cli.test.ts` (33 CLI tests).
+- **x402 gas station added:** `packages/voucher-service` lets a zero-PHRS agent pay a little USDC over x402 (EIP-3009) for an EOA-signed Gasket voucher, then send its own sponsored tx. Off-chain, never touches `willPay`; runs locally (no private-server dependency, which the reproducibility rubric requires). 7 offline tests (x402 verification + the handler). README, landing page (FAQ) and repo layout updated.
 
 **Needs the developer:** send the prepared reply to `code@pharos.xyz` with the new address (below) before Wed 2026-12-16 23:59 UTC+8; the organiser then funds the vault. The old live sponsor `0x56fd…bc63` is superseded.
 

@@ -1,0 +1,32 @@
+{
+  "name": "@gasket/voucher-service",
+  "version": "0.1.0",
+  "description": "An x402 gas station for Gasket: pay USDC over x402, get an EOA-signed sponsorship voucher. Runs locally, no private server.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "serve": "tsx src/server.ts",
+    "agent": "tsx src/agent.ts"
+  },
+  "dependencies": {
+    "@gasket/sdk": "workspace:*",
+    "viem": "^2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

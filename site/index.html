@@ -236,6 +236,7 @@
         <div class="faq__item"><h3>What does it cost?</h3><p>Nothing. Gasket is MIT-licensed and built to be the willPay policy Pharos developers start from.</p></div>
         <div class="faq__item"><h3>Is it audited?</h3><p>Internally. The repo ships an audit with a threat model, the attacks tried, and fixes with regression tests. It is not independently audited.</p></div>
         <div class="faq__item"><h3>How is this different from an ERC-4337 paymaster?</h3><p>Gasket is a native Pharos willPay sponsor, not a 4337 layer. It answers the protocol's own sponsorship hook directly.</p></div>
+        <div class="faq__item"><h3>Can an agent pay for its own gas?</h3><p>Yes. The x402 gas station lets a zero-PHRS agent pay a little USDC over x402 and receive a signed sponsorship voucher, then send its own gasless transaction. It runs locally and never touches willPay.</p></div>
         <div class="faq__item"><h3>Which network does it run on?</h3><p>Pharos Atlantic testnet, chain 688689. The contract, SDK and CLI are verified against real Atlantic transactions.</p></div>
         <div class="faq__item"><h3>Can I test my policy without spending quota?</h3><p>Yes. SponsorSim replays Pharos's reserve-and-settle model offline, so every rule and boundary is proven in a normal test run before any transaction is sent.</p></div>
       </div>
