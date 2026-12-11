@@ -78,7 +78,7 @@ abstract contract GasketFixture is SponsorSim {
             dataHash: keccak256(t.data),
             maxGasLimit: uint64(t.gasLimit),
             maxFeePerGas: uint128(t.maxFeePerGas),
-            expiry: uint64(block.timestamp + 1 hours),
+            expiryEpoch: sponsor.currentEpoch() + 1,
             nonce: ++voucherNonce
         });
         (uint8 vv, bytes32 r, bytes32 s) = vm.sign(signerKey, sponsor.voucherDigest(v));

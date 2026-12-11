@@ -6,22 +6,6 @@ import {GasketSponsor} from "../src/GasketSponsor.sol";
 import {Reason, AccessMode, Voucher} from "../src/GasketTypes.sol";
 import {PaymentContext, Call} from "../src/interfaces/ISponsor.sol";
 import {GaslessCounter} from "../src/examples/GaslessCounter.sol";
-import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
-import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
-
-/// @notice A minimal EIP-1271 wallet that accepts signatures from one EOA key.
-contract Mock1271Wallet is IERC1271 {
-    address public immutable key;
-
-    constructor(address key_) {
-        key = key_;
-    }
-
-    function isValidSignature(bytes32 hash, bytes memory sig) external view returns (bytes4) {
-        return ECDSA.recover(hash, sig) == key ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
-    }
-}
-
 /// @notice One test per rule, asserting the exact reason code, so a test cannot pass for the wrong reason.
 contract GasketRulesTest is GasketFixture {
     address internal alice = makeAddr("alice");
@@ -149,7 +133,8 @@ contract GasketRulesTest is GasketFixture {
         }
         assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.BUCKET_EMPTY));
         assertEq(sponsor.remainingBudget(bob), BUDGET, "bob's bucket is separate");
-        vm.warp(block.timestamp + 1 days);
+        vm.prank(owner);
+        sponsor.bumpEpoch();
         assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.OK), "new period, fresh budget");
         assertEq(sponsor.remainingBudget(alice), BUDGET);
     }
@@ -192,24 +177,26 @@ contract GasketRulesTest is GasketFixture {
 
     function test_R4_cooldown() public {
         GasketSponsor.Config memory c = _defaultConfig();
-        c.cooldownSeconds = 60;
+        c.cooldownSeconds = 1; // epochs
         _setConfig(c);
         assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
         assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.COOLDOWN));
-        vm.warp(block.timestamp + 60);
+        vm.prank(owner);
+        sponsor.bumpEpoch();
         assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.OK));
     }
 
     function test_R4_rateLimit_perWindow() public {
         GasketSponsor.Config memory c = _defaultConfig();
         c.maxCallsPerWindow = 2;
-        c.windowSeconds = 1 hours;
+        c.windowSeconds = 1; // epochs
         _setConfig(c);
         assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
         assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
         assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.RATE_LIMITED));
         assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.OK), "limits are per account");
-        vm.warp(block.timestamp + 1 hours);
+        vm.prank(owner);
+        sponsor.bumpEpoch();
         assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved, "new window");
     }
 
@@ -271,7 +258,10 @@ contract GasketRulesTest is GasketFixture {
     function test_R5_expired() public {
         _voucherMode();
         SimTx memory t = _withVoucher(_incrementTx(alice, 1));
-        vm.warp(block.timestamp + 2 hours);
+        vm.startPrank(owner);
+        sponsor.bumpEpoch(); // expiryEpoch = signEpoch + 1
+        sponsor.bumpEpoch(); // now currentEpoch > expiryEpoch
+        vm.stopPrank();
         assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_EXPIRED));
     }
 
@@ -297,20 +287,21 @@ contract GasketRulesTest is GasketFixture {
     function test_R5_wildcardDataHash_allowsAnyArgs() public {
         _voucherMode();
         SimTx memory t = _incrementTx(alice, 7);
-        Voucher memory v = Voucher(alice, address(counter), GaslessCounter.increment.selector, bytes32(0), uint64(TX_GAS), uint128(TX_FEE), uint64(block.timestamp + 1 hours), 42);
+        Voucher memory v = Voucher(alice, address(counter), GaslessCounter.increment.selector, bytes32(0), uint64(TX_GAS), uint128(TX_FEE), uint64(sponsor.currentEpoch() + 1), 42);
         (uint8 vv, bytes32 r, bytes32 s) = vm.sign(signerKey, sponsor.voucherDigest(v));
         t.payerData = abi.encode(v, abi.encodePacked(r, s, vv));
         assertEq(uint8(_reason(t)), uint8(Reason.OK));
     }
 
-    function test_R5_eip1271ContractSigner() public {
+    function test_R5_contractSigner_notAccepted_eoaOnly() public {
+        // Policy: willPay makes no external calls, so ERC-1271 contract signers are not supported. The voucher
+        // signature must recover to the signer address as an EOA. Point the signer at a contract address and a
+        // valid EOA-key signature can no longer satisfy it.
         _voucherMode();
-        Mock1271Wallet wallet = new Mock1271Wallet(signer);
         vm.prank(owner);
-        sponsor.setVoucherSigner(address(wallet));
-        SimTx memory t = _withVoucher(_incrementTx(alice, 1)); // signed by the wallet's key
-        assertEq(uint8(_reason(t)), uint8(Reason.OK));
-        assertTrue(sponsoredTx(t).approved);
+        sponsor.setVoucherSigner(address(counter)); // a contract, not the EOA the signature recovers to
+        SimTx memory t = _withVoucher(_incrementTx(alice, 1)); // signed by signerKey, recovers to the EOA `signer`
+        assertEq(uint8(_reason(t)), uint8(Reason.VOUCHER_INVALID), "an ERC-1271 / contract signer is not accepted");
     }
 
     // ---- R6 Merkle allowlist -------------------------------------------------------------------
@@ -345,7 +336,7 @@ contract GasketRulesTest is GasketFixture {
     function _strikeConfig() internal {
         GasketSponsor.Config memory c = _defaultConfig();
         c.maxStrikes = 2;
-        c.strikeCooldown = 1 hours;
+        c.strikeCooldown = 1; // epochs
         _setConfig(c);
     }
 
@@ -365,7 +356,8 @@ contract GasketRulesTest is GasketFixture {
         assertTrue(sponsoredTx(_incrementTx(alice, 0)).approved); // strike 1, reverts again
         assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.STRIKED_OUT), "strike 2 reached");
         assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.OK), "only alice is affected");
-        vm.warp(block.timestamp + 1 hours);
+        vm.prank(owner);
+        sponsor.bumpEpoch();
         SimResult memory r = sponsoredTx(_incrementTx(alice, 1));
         assertTrue(r.approved && r.success, "after the cool-off, alice is served again");
         (,,,, uint8 strikes,) = sponsor.accounts(alice);
@@ -410,15 +402,17 @@ contract GasketRulesTest is GasketFixture {
     // ---- R8 circuit breaker --------------------------------------------------------------------
 
     function test_R8_globalCapPerPeriod() public {
+        // R8 is sharded across 8 buckets to avoid a hot slot; each sender draws from the shard for its address.
+        // Size the global cap so alice's shard holds exactly two approvals.
         GasketSponsor.Config memory c = _defaultConfig();
-        c.globalCapPerPeriod = uint128(COST * 3);
+        c.globalCapPerPeriod = uint128(COST * 2 * 8); // shard cap = COST * 2
         _setConfig(c);
         assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
         assertTrue(sponsoredTx(_incrementTx(alice, 1)).approved);
-        assertTrue(sponsoredTx(_incrementTx(bob, 1)).approved);
-        assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.GLOBAL_CAP));
-        vm.warp(block.timestamp + 1 days);
-        assertEq(uint8(_reason(_incrementTx(bob, 1))), uint8(Reason.OK));
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.GLOBAL_CAP), "alice's shard is full");
+        vm.prank(owner);
+        sponsor.bumpEpoch();
+        assertEq(uint8(_reason(_incrementTx(alice, 1))), uint8(Reason.OK), "shard refills next epoch");
     }
 
     function test_R8_lockedBalanceFloor() public {

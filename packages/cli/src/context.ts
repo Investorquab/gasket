@@ -98,7 +98,7 @@ export const DEFAULT_CONFIG: GasketConfig = {
     // Sponsored txs on Atlantic pay the base fee (1 gwei). The cap is also the sponsor's registry gas price cap,
     // and the node's "water level" (minimum locked balance) scales with it: about 11 to 50 PHRS per gwei of cap
     // (measured 2026-12-08, see RESEARCH.md). So keep it at the base fee, not higher.
-    maxFeePerGasGwei: "1",
+    maxFeePerGasGwei: "2",
     maxCallsPerWindow: 0,
     windowSeconds: 0,
     cooldownSeconds: 0,

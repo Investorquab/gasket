@@ -271,23 +271,23 @@ export async function status(ctx: Ctx, flags: Flags) {
   const sponsor = ctx.sponsor();
   const read = <T>(fn: string, args: unknown[] = []) =>
     ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: fn as never, args: args as never }) as Promise<T>;
-  const [cfg, paused, owner, signer, mode, locked, globalSpent] = await Promise.all([
+  const [cfg, paused, owner, signer, mode, locked, epoch] = await Promise.all([
     read<readonly bigint[]>("config"),
     read<boolean>("paused"),
     read<Address>("owner"),
     read<Address>("voucherSigner"),
     read<number>("accessMode"),
     read<bigint>("lockedBalance"),
-    read<bigint>("globalSpent"),
+    read<bigint>("currentEpoch"),
   ]);
   const buckets = await Promise.all(
     ctx.cfg.buckets.map(async (b) => ({ id: b.id, state: await read<readonly [bigint, bigint, bigint]>("buckets", [b.id]) })),
   );
   const funding = await sponsorFunding(ctx.pub, sponsor, ctx.cfg.registry);
-  const out = { sponsor, owner, paused, accessMode: ["OPEN", "VOUCHER", "MERKLE"][mode], voucherSigner: signer, locked, globalSpent, config: cfg, buckets, funding };
+  const out = { sponsor, owner, paused, accessMode: ["OPEN", "VOUCHER", "MERKLE"][mode], voucherSigner: signer, locked, currentEpoch: epoch, config: cfg, buckets, funding };
   if (flags.json) return console.log(json(out));
   console.log(`Sponsor ${sponsor}  owner ${owner}  ${paused ? "PAUSED" : "active"}  access ${out.accessMode}`);
-  console.log(`  locked in registry: ${phrs(locked)}   global spent this period: ${phrs(globalSpent)}`);
+  console.log(`  locked in registry: ${phrs(locked)}   current epoch: ${epoch}`);
   console.log(`  caps: gas ${cfg[1]}, fee ${gwei(cfg[2] as bigint)}, period ${cfg[0]}s, strikes ${cfg[6]} (cool-off ${cfg[7]}s)`);
   for (const b of buckets) console.log(`  bucket ${b.id}: budget ${phrs(b.state[0])}, spent ${phrs(b.state[1])} in period ${b.state[2]}`);
   console.log(`  funding: ${funding.verdict.toUpperCase()}: ${funding.detail}`);
@@ -338,7 +338,8 @@ async function issueVoucherFor(ctx: Ctx, sender: Address, to: Address, data: Hex
   const gasCap = BigInt(ctx.cfg.policy.maxGasLimit);
   const feeCap = parseGwei(ctx.cfg.policy.maxFeePerGasGwei);
   const nonce = BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000));
-  const v = voucherFor({ sender, to, data, maxGasLimit: gasCap, maxFeePerGas: feeCap, ttlSeconds: 900, nonce });
+  const epoch = (await ctx.pub.readContract({ address: ctx.sponsor(), abi: gasketAbi, functionName: "currentEpoch" })) as bigint;
+  const v = voucherFor({ sender, to, data, maxGasLimit: gasCap, maxFeePerGas: feeCap, expiryEpoch: epoch + 1n, nonce });
   return signVoucher(ctx.account("SIGNER"), ctx.cfg.chainId, ctx.sponsor(), v);
 }
 

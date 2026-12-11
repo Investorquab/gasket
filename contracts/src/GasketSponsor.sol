@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
-import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 
 import {ISponsor, ISponsorRegistry, PaymentContext, Call} from "./interfaces/ISponsor.sol";
@@ -17,7 +17,7 @@ import {Reason, AccessMode, Voucher} from "./GasketTypes.sol";
 ///   R3 budget buckets     each account draws from its own bucket (or a shared group bucket),
 ///                         reset every period; one bucket can never reach another
 ///   R4 rate limit         at most N sponsored calls per window, and a minimum gap between calls
-///   R5 vouchers           optional EIP-712 voucher in payerData, bound to the exact call (EOA or EIP-1271 signer)
+///   R5 vouchers           optional EIP-712 voucher in payerData, bound to the exact call (EOA signer; no external calls)
 ///   R6 Merkle allowlist   optional proof of the sender's address in payerData
 ///   R7 revert strikes     a sponsored call that the target never acknowledged (it reverted) counts as a
 ///                         strike; after maxStrikes the account cools off. Needs a GasketAware target.
@@ -46,21 +46,21 @@ contract GasketSponsor is ISponsor, EIP712 {
     struct AccountState {
         uint32 bucketId; //       0 = use defaultBucketId
         uint32 windowCount; //    sponsored calls in the current rate window
-        uint64 windowStart; //    start of the current rate window
-        uint64 lastSponsoredAt; // timestamp of the last approval
+        uint64 windowStart; //    epoch the current rate window started in
+        uint64 lastSponsoredAt; // epoch of the last approval
         uint8 strikes; //         unacknowledged sponsored calls (R7)
         bool pending; //          the last approval has not been acknowledged by the target yet (R7)
     }
 
     struct Config {
-        uint64 periodSeconds; //    budget period length (R3, R8)
+        uint64 periodSeconds; //    retained for ABI/config compatibility; the active period is the owner-bumped epoch (R3, R8)
         uint64 maxGasLimit; //      global gas cap (R2)
         uint128 maxFeePerGas; //    global fee cap (R2)
         uint32 maxCallsPerWindow; // 0 = no rate limit (R4)
-        uint64 windowSeconds; //    rate window (R4)
-        uint64 cooldownSeconds; //  minimum gap between sponsored calls, 0 = none (R4)
+        uint64 windowSeconds; //    rate window length, in epochs (R4)
+        uint64 cooldownSeconds; //  minimum epochs between sponsored calls, 0 = none (R4)
         uint8 maxStrikes; //        0 = revert strikes off (R7)
-        uint64 strikeCooldown; //   how long a striked-out account waits (R7)
+        uint64 strikeCooldown; //   epochs a striked-out account waits (R7)
         uint128 globalCapPerPeriod; // 0 = no global cap (R8)
         uint128 minLockedBalance; //   keep at least this much locked after the reservation (R8)
     }
@@ -70,7 +70,7 @@ contract GasketSponsor is ISponsor, EIP712 {
     // ---------------------------------------------------------------------------------------------
 
     bytes32 public constant VOUCHER_TYPEHASH = keccak256(
-        "Voucher(address sender,address target,bytes4 selector,bytes32 dataHash,uint64 maxGasLimit,uint128 maxFeePerGas,uint64 expiry,uint256 nonce)"
+        "Voucher(address sender,address target,bytes4 selector,bytes32 dataHash,uint64 maxGasLimit,uint128 maxFeePerGas,uint64 expiryEpoch,uint256 nonce)"
     );
 
     ISponsorRegistry public immutable registry;
@@ -86,8 +86,11 @@ contract GasketSponsor is ISponsor, EIP712 {
     bytes32 public merkleRoot;
     uint32 public defaultBucketId; // 0 = accounts without a bucket are refused
 
-    uint128 public globalSpent;
-    uint64 public globalPeriod;
+    uint64 public currentEpoch; // owner-bumped period marker; willPay never reads the block clock
+
+    uint256 private constant GLOBAL_SHARDS = 8;
+    mapping(uint256 shard => uint128 spent) public globalSpentShard; // R8 circuit breaker, sharded to avoid a hot slot
+    mapping(uint256 shard => uint64 epoch) public globalPeriodShard;
 
     mapping(address target => mapping(bytes4 selector => CallRule)) public callRules;
     mapping(uint32 bucketId => Bucket) public buckets;
@@ -110,6 +113,7 @@ contract GasketSponsor is ISponsor, EIP712 {
     event AccountBucketSet(address indexed account, uint32 indexed bucketId);
     event DefaultBucketSet(uint32 bucketId);
     event ConfigSet(Config config);
+    event EpochSet(uint64 epoch);
     event AccessModeSet(AccessMode mode, bytes32 merkleRoot);
     event AckTargetSet(address indexed target, bool allowed);
     event VoucherSignerSet(address indexed signer);
@@ -144,8 +148,10 @@ contract GasketSponsor is ISponsor, EIP712 {
         registry = ISponsorRegistry(registry_);
         owner = owner_;
         bucketManager = owner_;
+        currentEpoch = 1; // 1-based so a real approval's lastSponsoredAt (>= 1) is never the "never sponsored" 0
         _setConfig(config_);
         emit OwnershipTransferred(address(0), owner_);
+        emit EpochSet(1);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -175,6 +181,14 @@ contract GasketSponsor is ISponsor, EIP712 {
         returns (bool approved, Reason reason, uint256 reserved)
     {
         (reason, reserved,) = _evaluate(ctx, ctx.sender);
+        // The locked-balance floor is checked here, off the node's validation path, so willPay itself makes no
+        // external call. The node independently refuses a sponsor sitting below its water level.
+        if (reason == Reason.OK) {
+            Config memory cfg = config;
+            if (registry.lockedBalanceOf(address(this)) < reserved + cfg.minLockedBalance) {
+                reason = Reason.LOW_BALANCE;
+            }
+        }
         approved = reason == Reason.OK;
     }
 
@@ -227,17 +241,17 @@ contract GasketSponsor is ISponsor, EIP712 {
         // R7 revert strikes: an unacknowledged previous approval is a strike.
         if (cfg.maxStrikes != 0) {
             uint256 effective = uint256(a.strikes) + (a.pending ? 1 : 0);
-            if (effective >= cfg.maxStrikes && block.timestamp < uint256(a.lastSponsoredAt) + cfg.strikeCooldown) {
+            if (effective >= cfg.maxStrikes && currentEpoch < uint256(a.lastSponsoredAt) + cfg.strikeCooldown) {
                 return (Reason.STRIKED_OUT, 0, 0);
             }
         }
 
-        // R4 rate limit and cooldown
+        // R4 rate limit and cooldown (epoch-based; no clock reads)
         if (cfg.cooldownSeconds != 0 && a.lastSponsoredAt != 0) {
-            if (block.timestamp < uint256(a.lastSponsoredAt) + cfg.cooldownSeconds) return (Reason.COOLDOWN, 0, 0);
+            if (currentEpoch < uint256(a.lastSponsoredAt) + cfg.cooldownSeconds) return (Reason.COOLDOWN, 0, 0);
         }
         if (cfg.maxCallsPerWindow != 0) {
-            bool sameWindow = block.timestamp < uint256(a.windowStart) + cfg.windowSeconds;
+            bool sameWindow = currentEpoch < uint256(a.windowStart) + cfg.windowSeconds;
             if (sameWindow && a.windowCount >= cfg.maxCallsPerWindow) return (Reason.RATE_LIMITED, 0, 0);
         }
 
@@ -253,16 +267,17 @@ contract GasketSponsor is ISponsor, EIP712 {
         bucketId = a.bucketId != 0 ? a.bucketId : defaultBucketId;
         if (bucketId == 0) return (Reason.NO_BUCKET, 0, 0);
         Bucket memory b = buckets[bucketId];
-        uint256 spent = b.period == _period(cfg) ? b.spent : 0;
+        uint256 spent = b.period == currentEpoch ? b.spent : 0;
         if (spent + cost > b.budgetPerPeriod) return (Reason.BUCKET_EMPTY, 0, 0);
 
-        // R8 circuit breaker
+        // R8 circuit breaker: a per-shard slice of the global cap, so senders in different shards never write
+        // the same slot. The locked-balance floor is not checked here (it would be an external call); the node
+        // enforces its own water level, and previewWillPay surfaces the floor off the validation path.
         if (cfg.globalCapPerPeriod != 0) {
-            uint256 gSpent = globalPeriod == _period(cfg) ? globalSpent : 0;
-            if (gSpent + cost > cfg.globalCapPerPeriod) return (Reason.GLOBAL_CAP, 0, 0);
-        }
-        if (registry.lockedBalanceOf(address(this)) < cost + cfg.minLockedBalance) {
-            return (Reason.LOW_BALANCE, 0, 0);
+            uint256 shard = uint256(uint160(ctx.sender)) % GLOBAL_SHARDS;
+            uint256 shardCap = uint256(cfg.globalCapPerPeriod) / GLOBAL_SHARDS;
+            uint256 gSpent = globalPeriodShard[shard] == currentEpoch ? globalSpentShard[shard] : 0;
+            if (gSpent + cost > shardCap) return (Reason.GLOBAL_CAP, 0, 0);
         }
 
         return (Reason.OK, cost, bucketId);
@@ -274,33 +289,28 @@ contract GasketSponsor is ISponsor, EIP712 {
         returns (Reason)
     {
         if (ctx.payerData.length < 320) return Reason.VOUCHER_MISSING;
-        Voucher memory v;
-        bytes memory sig;
-        try this.decodeVoucher(ctx.payerData) returns (Voucher memory v_, bytes memory sig_) {
-            v = v_;
-            sig = sig_;
-        } catch {
-            return Reason.VOUCHER_MISSING;
-        }
+        // Inline decode, no external `this.` call. Malformed-but-long payerData reverts here, which the
+        // protocol treats as a refusal; the length guard above screens the common empty or short case.
+        (Voucher memory v, bytes memory sig) = abi.decode(ctx.payerData, (Voucher, bytes));
         address signer = voucherSigner;
         if (signer == address(0)) return Reason.VOUCHER_INVALID;
         if (v.sender != ctx.sender || v.target != c.to || v.selector != selector) return Reason.VOUCHER_INVALID;
         if (v.dataHash != bytes32(0) && v.dataHash != keccak256(c.data)) return Reason.VOUCHER_INVALID;
         if (ctx.gasLimit > v.maxGasLimit || ctx.maxFeePerGas > v.maxFeePerGas) return Reason.VOUCHER_INVALID;
-        if (block.timestamp > v.expiry) return Reason.VOUCHER_EXPIRED;
+        if (currentEpoch > v.expiryEpoch) return Reason.VOUCHER_EXPIRED;
         if (voucherUsed[signer][v.nonce]) return Reason.VOUCHER_USED;
-        if (!SignatureChecker.isValidSignatureNow(signer, voucherDigest(v), sig)) return Reason.VOUCHER_INVALID;
+        // EOA signer only: ECDSA.tryRecover makes no external call (no ERC-1271 staticcall) and never reverts.
+        (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecover(voucherDigest(v), sig);
+        if (err != ECDSA.RecoverError.NoError || recovered != signer) return Reason.VOUCHER_INVALID;
         return Reason.OK;
     }
 
     function _checkMerkle(PaymentContext calldata ctx) internal view returns (bool) {
         if (merkleRoot == bytes32(0) || ctx.payerData.length < 64) return false;
-        try this.decodeProof(ctx.payerData) returns (bytes32[] memory proof) {
-            bytes32 leaf = keccak256(bytes.concat(keccak256(abi.encode(ctx.sender))));
-            return MerkleProof.verify(proof, merkleRoot, leaf);
-        } catch {
-            return false;
-        }
+        // Inline decode, no external `this.` call. Malformed-but-long payerData reverts here (a refusal).
+        bytes32[] memory proof = abi.decode(ctx.payerData, (bytes32[]));
+        bytes32 leaf = keccak256(bytes.concat(keccak256(abi.encode(ctx.sender))));
+        return MerkleProof.verify(proof, merkleRoot, leaf);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -309,7 +319,7 @@ contract GasketSponsor is ISponsor, EIP712 {
 
     function _commit(PaymentContext calldata ctx, uint256 cost, uint32 bucketId) internal {
         Config memory cfg = config;
-        uint64 period = _period(cfg);
+        uint64 period = currentEpoch;
         Call calldata c = ctx.calls[0];
         AccountState storage a = accounts[ctx.sender];
 
@@ -321,19 +331,20 @@ contract GasketSponsor is ISponsor, EIP712 {
         }
         b.spent += uint128(cost);
 
-        // R8 global spend
+        // R8 global spend, written to this sender's shard only (no shared hot slot)
         if (cfg.globalCapPerPeriod != 0) {
-            if (globalPeriod != period) {
-                globalPeriod = period;
-                globalSpent = 0;
+            uint256 shard = uint256(uint160(ctx.sender)) % GLOBAL_SHARDS;
+            if (globalPeriodShard[shard] != period) {
+                globalPeriodShard[shard] = period;
+                globalSpentShard[shard] = 0;
             }
-            globalSpent += uint128(cost);
+            globalSpentShard[shard] += uint128(cost);
         }
 
-        // R4 window
+        // R4 window (epoch-based)
         if (cfg.maxCallsPerWindow != 0) {
-            if (block.timestamp >= uint256(a.windowStart) + cfg.windowSeconds) {
-                a.windowStart = uint64(block.timestamp);
+            if (currentEpoch >= uint256(a.windowStart) + cfg.windowSeconds) {
+                a.windowStart = currentEpoch;
                 a.windowCount = 0;
             }
             a.windowCount += 1;
@@ -357,13 +368,9 @@ contract GasketSponsor is ISponsor, EIP712 {
             voucherUsed[voucherSigner][v.nonce] = true;
         }
 
-        a.lastSponsoredAt = uint64(block.timestamp);
+        a.lastSponsoredAt = currentEpoch;
         bytes4 selector = c.data.length >= 4 ? bytes4(c.data[:4]) : bytes4(0);
         emit Sponsored(ctx.sender, c.to, selector, bucketId, cost);
-    }
-
-    function _period(Config memory cfg) internal view returns (uint64) {
-        return uint64(block.timestamp / cfg.periodSeconds);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -382,7 +389,7 @@ contract GasketSponsor is ISponsor, EIP712 {
                     v.dataHash,
                     v.maxGasLimit,
                     v.maxFeePerGas,
-                    v.expiry,
+                    v.expiryEpoch,
                     v.nonce
                 )
             )
@@ -404,7 +411,7 @@ contract GasketSponsor is ISponsor, EIP712 {
         uint32 id = accounts[account].bucketId != 0 ? accounts[account].bucketId : defaultBucketId;
         if (id == 0) return 0;
         Bucket memory b = buckets[id];
-        uint256 spent = b.period == _period(config) ? b.spent : 0;
+        uint256 spent = b.period == currentEpoch ? b.spent : 0;
         return spent >= b.budgetPerPeriod ? 0 : b.budgetPerPeriod - spent;
     }
 
@@ -443,6 +450,21 @@ contract GasketSponsor is ISponsor, EIP712 {
         config = cfg;
         registry.setMaxGasPrice(cfg.maxFeePerGas);
         emit ConfigSet(cfg);
+    }
+
+    /// @notice Advance the period marker. willPay reads `currentEpoch` instead of the block clock, so the owner
+    ///         (or a keeper) bumps it to roll budgets, rate windows and strike cooldowns forward.
+    function bumpEpoch() external onlyOwner {
+        unchecked {
+            currentEpoch += 1;
+        }
+        emit EpochSet(currentEpoch);
+    }
+
+    /// @notice Set the period marker directly. Use monotonically so past windows and cooldowns stay in the past.
+    function setEpoch(uint64 epoch) external onlyOwner {
+        currentEpoch = epoch;
+        emit EpochSet(epoch);
     }
 
     function setCallRule(address target, bytes4 selector, bool allowed, bool allowValue, uint64 maxGasLimit)

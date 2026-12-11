@@ -12,7 +12,7 @@ export interface Voucher {
   dataHash: Hex; // keccak256(calldata), or 0x00..00 for any calldata with this selector
   maxGasLimit: bigint;
   maxFeePerGas: bigint;
-  expiry: bigint; // unix seconds
+  expiryEpoch: bigint; // sponsor epoch after which the voucher is dead (willPay reads no block clock)
   nonce: bigint; // single use per signer
 }
 
@@ -24,7 +24,7 @@ export const VOUCHER_TYPES = {
     { name: "dataHash", type: "bytes32" },
     { name: "maxGasLimit", type: "uint64" },
     { name: "maxFeePerGas", type: "uint128" },
-    { name: "expiry", type: "uint64" },
+    { name: "expiryEpoch", type: "uint64" },
     { name: "nonce", type: "uint256" },
   ],
 } as const;
@@ -52,12 +52,10 @@ export function voucherFor(args: {
   data: Hex;
   maxGasLimit: bigint;
   maxFeePerGas: bigint;
-  ttlSeconds: number;
+  expiryEpoch: bigint; // read the sponsor's currentEpoch() and add a margin (e.g. +1)
   nonce: bigint;
   anyCalldata?: boolean;
-  now?: number;
 }): Voucher {
-  const now = args.now ?? Math.floor(Date.now() / 1000);
   return {
     sender: args.sender,
     target: args.to,
@@ -65,7 +63,7 @@ export function voucherFor(args: {
     dataHash: args.anyCalldata ? ANY_CALLDATA : keccak256(args.data),
     maxGasLimit: args.maxGasLimit,
     maxFeePerGas: args.maxFeePerGas,
-    expiry: BigInt(now + args.ttlSeconds),
+    expiryEpoch: args.expiryEpoch,
     nonce: args.nonce,
   };
 }

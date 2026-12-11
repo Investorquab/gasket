@@ -105,7 +105,7 @@ describe.skipIf(!hasAnvil())("SDK against GasketSponsor on anvil", () => {
     encodeFunctionData({ abi: parseAbi(["function increment(uint256)"]), functionName: "increment", args: [n] });
 
   it("computes the same voucher digest as the contract", async () => {
-    const v = voucherFor({ sender: alice.address, to: counter, data: incrementData(1n), maxGasLimit: 150000n, maxFeePerGas: 10n ** 10n, ttlSeconds: 3600, nonce: 1n });
+    const v = voucherFor({ sender: alice.address, to: counter, data: incrementData(1n), maxGasLimit: 150000n, maxFeePerGas: 10n ** 10n, expiryEpoch: 1_000_000n, nonce: 1n });
     const onChain = await pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "voucherDigest", args: [v] });
     expect(voucherDigest(foundry.id, sponsor, v)).toBe(onChain);
   });
@@ -141,7 +141,7 @@ describe.skipIf(!hasAnvil())("SDK against GasketSponsor on anvil", () => {
   it("an SDK-signed voucher is accepted in voucher mode, and bound to its sender", async () => {
     await write(sponsor, ["function setAccessMode(uint8,bytes32)"], "setAccessMode", [1, "0x0000000000000000000000000000000000000000000000000000000000000000"]);
     const data = incrementData(1n);
-    const v = voucherFor({ sender: alice.address, to: counter, data, maxGasLimit: 100000n, maxFeePerGas: 10n ** 9n, ttlSeconds: 3600, nonce: 7n, now: Number((await pub.getBlock()).timestamp) });
+    const v = voucherFor({ sender: alice.address, to: counter, data, maxGasLimit: 100000n, maxFeePerGas: 10n ** 9n, expiryEpoch: 1_000_000n, nonce: 7n });
     const { payerData } = await signVoucher(signer, foundry.id, sponsor, v);
     const ok = await preflight(pub, { sender: alice.address, to: counter, data, payer: sponsor, payerData, gasLimit: 100000n, maxFeePerGas: 10n ** 9n });
     expect(ok.reason?.code).toBe("OK");

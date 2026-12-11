@@ -72,7 +72,7 @@ interface Snap {
   takenAt: string;
   chainId: number;
   block: { number: string; timestamp: string };
-  sponsor: { address: string; lockedInRegistry: string; globalSpent: string };
+  sponsor: { address: string; lockedInRegistry: string; currentEpoch: string };
   accounts: { role: string; address: string; balance: string; nonce: number; bucket?: number; remaining?: string }[];
   official?: { sponsor: string; lockedBalance?: string; targetOfB?: string };
 }

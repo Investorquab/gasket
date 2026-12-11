@@ -35,7 +35,7 @@ const snap = (at: string, block: string, remainingA: string) => ({
   takenAt: at,
   chainId: 688689,
   block: { number: block, timestamp: "0" },
-  sponsor: { address: "0x00000000000000000000000000000000000000aa", lockedInRegistry: "50000000000000000", globalSpent: "0" },
+  sponsor: { address: "0x00000000000000000000000000000000000000aa", lockedInRegistry: "50000000000000000", currentEpoch: "1" },
   accounts: [
     { role: "A", address: "0x00000000000000000000000000000000000000a1", balance: "1000000000000000", nonce: 3, bucket: 1, remaining: remainingA },
     { role: "B", address: "0x00000000000000000000000000000000000000b1", balance: "1000000000000000", nonce: 1, bucket: 2, remaining: "2000000000000000" },

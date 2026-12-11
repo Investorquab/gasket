@@ -39,7 +39,7 @@ enum AccessMode {
 ///      - sender: only this address may use it (stops C claiming A's identity);
 ///      - target + selector + dataHash: only this exact call (dataHash 0 = any calldata for the selector);
 ///      - maxGasLimit + maxFeePerGas: caps the upfront reservation;
-///      - expiry: unix seconds;
+///      - expiryEpoch: the sponsor's owner-bumped epoch after which the voucher is dead (willPay reads no clock);
 ///      - nonce: single use, per signer.
 struct Voucher {
     address sender;
@@ -48,6 +48,6 @@ struct Voucher {
     bytes32 dataHash;
     uint64 maxGasLimit;
     uint128 maxFeePerGas;
-    uint64 expiry;
+    uint64 expiryEpoch;
     uint256 nonce;
 }

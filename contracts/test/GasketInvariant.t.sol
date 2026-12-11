@@ -41,8 +41,12 @@ contract GasketHandler is GasketFixture {
         directWillPay(t);
     }
 
-    function passTime(uint256 secs) external {
-        vm.warp(block.timestamp + bound(secs, 0, 2 days));
+    function passEpochs(uint256 n) external {
+        n = bound(n, 0, 3);
+        for (uint256 i; i < n; i++) {
+            vm.prank(owner);
+            sponsor.bumpEpoch();
+        }
     }
 }
 
@@ -61,7 +65,7 @@ contract GasketInvariantTest is GasketFixture {
         simRegistry = new MockSponsorRegistry(handlerAddr); //                          nonce n
         GasketSponsor.Config memory cfg = _defaultConfig();
         cfg.maxStrikes = 3;
-        cfg.strikeCooldown = 1 hours;
+        cfg.strikeCooldown = 1; // epochs
         _deployGasket(cfg); //                                 sponsor n+1, counter n+2, (fund: no create)
         _assign(accA, BUCKET_A);
         _assign(accB, BUCKET_B);

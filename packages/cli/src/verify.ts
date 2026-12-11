@@ -375,9 +375,9 @@ async function snapshot(ctx: Ctx) {
       return { role, address, balance, nonce, bucket, remaining };
     }),
   );
-  const [locked, globalSpent] = await Promise.all([
+  const [locked, currentEpoch] = await Promise.all([
     ctx.pub.readContract({ address: ctx.cfg.registry, abi: registryAbi, functionName: "lockedBalanceOf", args: [sponsor] }),
-    ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "globalSpent" }),
+    ctx.pub.readContract({ address: sponsor, abi: gasketAbi, functionName: "currentEpoch" }),
   ]);
   const buckets = await Promise.all(
     ctx.cfg.buckets.map(async (b) => {
@@ -400,7 +400,7 @@ async function snapshot(ctx: Ctx) {
     takenAt: new Date().toISOString(),
     chainId: ctx.cfg.chainId,
     block: { number: block.number, timestamp: block.timestamp },
-    sponsor: { address: sponsor, lockedInRegistry: locked, globalSpent, buckets },
+    sponsor: { address: sponsor, lockedInRegistry: locked, currentEpoch, buckets },
     accounts,
     official,
   };
@@ -471,13 +471,14 @@ async function runStep(ctx: Ctx, p: Probe, broadcast: boolean): Promise<StepReco
 
   let payerData: Hex | undefined;
   if (p.voucherFor && p.payer === "gasket") {
+    const epoch = (await ctx.pub.readContract({ address: ctx.sponsor(), abi: gasketAbi, functionName: "currentEpoch" })) as bigint;
     const v = voucherFor({
       sender: ctx.account(p.voucherFor).address,
       to,
       data,
       maxGasLimit: maxGas,
       maxFeePerGas: parseGwei(ctx.cfg.policy.maxFeePerGasGwei),
-      ttlSeconds: 900,
+      expiryEpoch: epoch + 1n,
       nonce: BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000)),
     });
     payerData = (await signVoucher(ctx.account("SIGNER"), ctx.cfg.chainId, ctx.sponsor(), v)).payerData;
