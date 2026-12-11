@@ -1,15 +1,15 @@
 {
   "chainId": 688689,
-  "sponsor": "0x56fd969563db3baab5ea5820794f0421a931bc63",
-  "counter": "0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac",
+  "sponsor": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+  "counter": "0xc749c173a07104e4fc632fd8e71d6b104fa6971c",
   "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
   "owner": "0x9D7875eA30aBaC09Fb5Ca3d6a4fEcdBFa93E51c3",
-  "deployedAt": "2026-12-08T01:43:27.926Z",
+  "deployedAt": "2026-12-11T09:12:06.970Z",
   "applied": {
     "config": [
       "86400",
       "300000",
-      "1000000000",
+      "2000000000",
       "0",
       "0",
       "0",
@@ -19,7 +19,7 @@
       "0"
     ],
     "rules": {
-      "0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac:0x7cf5dab0": {
+      "0xc749c173a07104e4fc632fd8e71d6b104fa6971c:0x7cf5dab0": {
         "allowed": true,
         "allowValue": false,
         "maxGasLimit": "0"
@@ -37,9 +37,9 @@
     "accessMode": 0,
     "merkleRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
     "ackTargets": {
-      "0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac": true
+      "0xc749c173a07104e4fc632fd8e71d6b104fa6971c": true
     },
     "voucherSigner": "0x15A021Bc118B5730598934546Fd1EBCC9cff1f01"
   },
-  "appliedAt": "2026-12-08T01:44:55.188Z"
+  "appliedAt": "2026-12-11T09:23:49.944Z"
 }

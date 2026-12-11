@@ -14,9 +14,13 @@ The organiser reviewed `GasketSponsor.sol` for Track 1 vault funding and put it 
 - **Registry gas cap -> 2 gwei** in `gasket.config.json` and the CLI default (their recommendation; ~45 PROS water level). State 2 gwei in the funding email.
 - Docs updated: `README`, `docs/PRODUCT.md`, `docs/POLICY_GUIDE.md`, `audit.md`.
 
-**Needs the developer:** redeploy the compliant GasketSponsor, verify it on atlantic.pharosscan.xyz, then reply to `code@pharos.xyz` with the new address before Wed 2026-12-16 23:59 UTC+8 (draft prepared). The old live sponsor `0x56fd…bc63` is superseded by the redeploy.
+**Needs the developer:** send the prepared reply to `code@pharos.xyz` with the new address (below) before Wed 2026-12-16 23:59 UTC+8; the organiser then funds the vault. The old live sponsor `0x56fd…bc63` is superseded.
 
-**Redeploy blocked on deployer gas (2026-12-11).** `pnpm gasket deploy --broadcast` failed at `eth_estimateGas` ("execution has run out of gas") because the deployer `0x9D7875eA30aBaC09Fb5Ca3d6a4fEcdBFa93E51c3` (nonce 44) holds only **0.004 PHRS**: at ~1.2 gwei that affords ~3.35M gas, below what the deploy needs. **No transaction was sent; nothing was spent.** The dry run (`pnpm gasket deploy`) passes. Fix: top up the deployer to ~0.02-0.03 PHRS, then rerun `pnpm gasket deploy --broadcast` (it deploys the sponsor + example target and syncs the 2 gwei cap, 1 call rule, 2 buckets, OPEN mode). Do not use A/B/C for this; B is reserved.
+**Redeployed 2026-12-11 (compliant GasketSponsor is live).** After the developer topped up the deployer to 0.054 PHRS, `pnpm gasket deploy --broadcast` deployed:
+- **GasketSponsor `0x7cc3fcc82c8ff8d12af274970d85a70a27864817`** (deploy tx `0x6527b3ef7c41bed58647e5ca16ca69ffe77484d1dcc0c9638e7e3da86914aff0`)
+- GaslessCounter `0xc749c173a07104e4fc632fd8e71d6b104fa6971c` (tx `0x10ed8a9b…`)
+
+Owner/deployer `0x9D7875eA30aBaC09Fb5Ca3d6a4fEcdBFa93E51c3`. Cap **2 gwei**, access OPEN, buckets 1/2 at 0.02 PHRS, voucher signer `0x15A021Bc118B5730598934546Fd1EBCC9cff1f01`, **current epoch 1**. A transient RPC error hit the config sync after the call rule landed; `pnpm gasket configure --broadcast` applied the remaining 6 changes (2 buckets, 2 assigns, ack target, signer), and `gasket configure` now reports in sync. **Locked 0 PHRS: below the water level (~21.6-100 PHRS at 2 gwei), awaiting the organiser's Track 1 vault funding after they approve the new address.** `gasket.config.json` and `contracts/deployments/688689.json` updated to the new addresses.
 
 ### Changed 2026-12-10 (this session)
 
