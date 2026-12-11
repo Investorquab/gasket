@@ -27,5 +27,5 @@ fail_on_revert = false
 atlantic = "${PHAROS_RPC_URL}"
 
 [lint]
-# block.timestamp drives budget periods and cooldowns by design (minutes to days, not seconds).
-exclude_lints = ["block-timestamp"]
+# willPay reads no block clock (Atlantic sponsor policy): periods, windows and cooldowns advance by an
+# owner-bumped epoch, so the block-timestamp lint no longer needs suppressing.
