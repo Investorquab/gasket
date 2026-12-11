@@ -77,6 +77,18 @@
   .proof-stack .grid { gap: var(--s-4); }
   .proof-stack .card { padding: 24px; }
   .tx { font: 500 13px/1.4 var(--font-mono); color: var(--p-accent); word-break: break-all; }
+  .tx a { color: inherit; text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--p-accent) 45%, transparent); }
+  .tx a:hover { border-bottom-color: var(--p-accent); }
+  /* what ships: the x402 highlight, the CLI chips and the feature cards */
+  .ship-label { font: 500 13px/1 var(--font-mono); color: var(--p-accent); display: block; margin-bottom: 14px; }
+  .ship-hero p { color: #c8c3ba; }
+  .ship-cmds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .ship-cmds code { font: 500 13px/1 var(--font-mono); color: var(--p-accent); background: #242424;
+    border: 1px solid var(--hair); padding: 7px 10px; }
+  .ship-card h3 { margin: 0 0 10px; }
+  .ship-card p { color: var(--p-muted); font-size: 15px; margin: 0; }
+  .proof-addr { display: block; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair); }
+  .proof-addr .t-small { margin: 0 0 8px; }
 </style>
 </head>
 <body>
@@ -89,6 +101,7 @@
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="#risks">Risks</a></div>
       <div class="nav__item"><a class="nav__link" href="#rules">Rules</a></div>
+      <div class="nav__item"><a class="nav__link" href="#ships">Ships</a></div>
       <div class="nav__item"><a class="nav__link" href="#proof">Proof</a></div>
       <div class="nav__item"><a class="nav__link" href="https://github.com/Investorquab/gasket#readme">Docs</a></div>
     </nav>
@@ -202,6 +215,56 @@
     </div>
   </section>
 
+  <section class="section g2" id="ships" aria-labelledby="ships-h" style="--hm:2">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="ships-h">Everything that ships. <span class="muted">One repo: the contract, the tools to run it, and an agent that can pay its own gas.</span></h2>
+        </div>
+        <div class="grid fill">
+          <article class="card card--open span-7 ship-hero">
+            <span class="ship-label">x402 gas station</span>
+            <h3>An agent with no PHRS can still pay its own way</h3>
+            <p>A zero-balance agent pays a little USDC over x402 and receives a signed, call-bound sponsorship voucher, then sends its own gasless transaction. It runs locally as its own service and never touches willPay.</p>
+          </article>
+          <article class="card card--open span-5 ship-hero">
+            <span class="ship-label">gasket CLI</span>
+            <h3>One command line for the whole lifecycle</h3>
+            <div class="ship-cmds">
+              <code>deploy</code><code>configure</code><code>fund</code><code>preflight</code><code>send</code><code>attribute</code><code>verify</code><code>evidence</code>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--open span-4 ship-card">
+          <h3>Sponsor contract</h3>
+          <p>GasketSponsor: nine composable rules behind willPay, each refusal a stable reason code, config kept in step with the SponsorRegistry.</p>
+        </article>
+        <article class="card card--open span-4 ship-card">
+          <h3>TypeScript SDK</h3>
+          <p>Build a PaymentContext, preflight willPay for free, read every reason code and reconcile the fee, all typed.</p>
+        </article>
+        <article class="card card--open span-4 ship-card">
+          <h3>SponsorSim</h3>
+          <p>An offline replay of Pharos's reserve-and-settle model, so every rule and boundary is proven before a transaction is sent.</p>
+        </article>
+        <article class="card card--open span-4 ship-card">
+          <h3>Fee attribution</h3>
+          <p>Reconciles each transaction two ways: the sender paid no gas, and the sponsor's locked balance fell by exactly the settled fee.</p>
+        </article>
+        <article class="card card--open span-4 ship-card">
+          <h3>Epoch keeper</h3>
+          <p>bump-epoch and set-epoch roll the rate-limit window forward, so each account's call limit resets on your schedule.</p>
+        </article>
+        <article class="card card--open span-4 ship-card">
+          <h3>Policy compliance</h3>
+          <p>A linter and a test prove willPay reads no block clock, makes no external call and writes no shared slot: the three rules Pharos requires.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="proof" aria-labelledby="proof-h" style="--hm:2">
     <div class="wrap">
       <div class="grid grid--top fill">
@@ -222,7 +285,12 @@
           <div class="card card--open">
             <p class="proof-fact">0.000083316 PROS<small>settled by a real FaucetSponsor transaction, reconciled to the wei. The sender paid no gas; the sponsor's locked balance fell by exactly the fee.</small></p>
             <p class="t-small muted" style="margin:18px 0 6px">Reference transaction on Atlantic</p>
-            <p class="tx">0xbda4b33ba8567899b6599f51f5f7a1d5f100490c0f689e3859ea84fdfbcce2fe</p>
+            <p class="tx"><a href="https://atlantic.pharosscan.xyz/tx/0xbda4b33ba8567899b6599f51f5f7a1d5f100490c0f689e3859ea84fdfbcce2fe">0xbda4b33ba8567899b6599f51f5f7a1d5f100490c0f689e3859ea84fdfbcce2fe</a></p>
+            <span class="proof-addr">
+              <p class="t-small muted">Deployed contracts on Atlantic</p>
+              <p class="tx"><a href="https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817">Sponsor 0x7cc3&hellip;4817</a></p>
+              <p class="tx"><a href="https://atlantic.pharosscan.xyz/address/0xc749c173a07104e4fc632fd8e71d6b104fa6971c">Counter 0xc749&hellip;971c</a></p>
+            </span>
           </div>
         </div>
       </div>
@@ -261,7 +329,7 @@
           <a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span>Gasket</a>
           <p class="footer__lede">A safe willPay sponsor policy for Pharos, with the tooling to test and prove it.</p>
         </div>
-        <div class="span-2 footer__col"><h4>Product</h4><ul><li><a href="#risks">Risks</a></li><li><a href="#rules">Rules</a></li><li><a href="#proof">Proof</a></li></ul></div>
+        <div class="span-2 footer__col"><h4>Product</h4><ul><li><a href="#risks">Risks</a></li><li><a href="#rules">Rules</a></li><li><a href="#ships">Ships</a></li><li><a href="#proof">Proof</a></li></ul></div>
         <div class="span-2 footer__col"><h4>Docs</h4><ul><li><a href="https://github.com/Investorquab/gasket#readme">README</a></li><li><a href="https://github.com/Investorquab/gasket/blob/main/audit.md">Audit</a></li><li><a href="https://github.com/Investorquab/gasket/blob/main/docs/FEE_ATTRIBUTION.md">Fee attribution</a></li></ul></div>
         <div class="span-2 footer__col"><h4>Code</h4><ul><li><a href="https://github.com/Investorquab/gasket">GitHub</a></li><li><a href="https://github.com/Investorquab/gasket/blob/main/LICENSE">MIT License</a></li></ul></div>
         <div class="span-2 footer__col"><h4>Build</h4><ul><li><a href="#faq">Questions</a></li><li><a href="#contact">About</a></li></ul></div>
