@@ -13,7 +13,7 @@ reasoning and deployment guidance. Failures are kept in the table below.
 | Commit audited | the commit that adds this file (base `062bd66`); fixes in the same change set |
 | Contracts (not yet re-deployed) | `GasketSponsor.sol`, `GasketTypes.sol`, `GasketAware.sol`, `examples/GaslessCounter.sol`. Rehearsal sponsor on Atlantic `0x56fd969563db3baab5ea5820794f0421a931bc63` (not attacked) |
 | Toolchain | Foundry 1.10, solc 0.8.24 (evm cancun), Node 22, pnpm 11 |
-| Tests | 73 contract tests (incl. 4 invariants and the 5 new `test/security/GasketAudit.t.sol`), 28 SDK, 32 CLI; all green |
+| Tests | 75 contract tests (incl. 4 invariants, the 5 `test/security/GasketAudit.t.sol` and the 2 `test/security/GasketPolicy.t.sol`), 28 SDK, 32 CLI; all green |
 | Method | secret sweep (tree + 49 commits of history); recon read (identity, money, external trust); one in-session fresh-eyes subagent; every reported item re-verified against the code; forge PoCs for confirmed behaviours |
 
 ## Summary
@@ -42,7 +42,7 @@ To qualify for Track 1 vault funding, `willPay` was made compliant with the publ
 clock (periods, windows, cooldowns and voucher expiry use an owner-bumped `currentEpoch`), makes no external
 calls (vouchers decode inline and verify with `ECDSA.tryRecover`, EOA only; the registry locked-balance check
 moved to `previewWillPay`), and writes no shared hot slot (the R8 global cap is sharded across 8 per-sender
-buckets). All 73 contract tests and the SDK/CLI suites stay green. Line references elsewhere in this audit
+buckets). All 75 contract tests and the SDK/CLI suites stay green (see `docs/POLICY_COMPLIANCE.md`). Line references elsewhere in this audit
 predate the refactor; the findings and fixes are unchanged except F-1's blast radius, now bounded to one shard.
 
 ## Threat model

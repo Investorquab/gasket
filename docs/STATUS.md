@@ -6,13 +6,14 @@ Last updated: 2026-12-11. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026
 
 ### Changed 2026-12-11 (this session): Atlantic sponsor-policy compliance (Track 1 funding)
 
-The organiser reviewed `GasketSponsor.sol` for Track 1 vault funding and put it on **hold**: `willPay` broke three published Atlantic sponsor-policy rules. The rules were verified against the starter kit's `docs/SPONSOR_POLICY_NOTES.md` and `skills/pharos-sponsored-tx/SKILL.md` (both fetched and read; they say exactly what the review said). All three are fixed; `pnpm check` stays green (73 contract, 28 SDK, 32 CLI).
+The organiser reviewed `GasketSponsor.sol` for Track 1 vault funding and put it on **hold**: `willPay` broke three published Atlantic sponsor-policy rules. The rules were verified against the starter kit's `docs/SPONSOR_POLICY_NOTES.md` and `skills/pharos-sponsored-tx/SKILL.md` (both fetched and read; they say exactly what the review said). All three are fixed; `pnpm check` stays green (75 contract, 28 SDK, 32 CLI).
 
 - **No clock reads in `willPay`.** Periods, rate windows, cooldowns, strike cool-off and voucher expiry use an owner-bumped `currentEpoch` (new `bumpEpoch` / `setEpoch`, `EpochSet` event; starts at 1 so a real approval's `lastSponsoredAt` is never the "never" 0). Config field names keep their `Seconds` suffix for ABI stability; the unit is now epochs. `Voucher.expiry` -> `expiryEpoch` (new VOUCHER_TYPEHASH; SDK digest re-proven byte-for-byte by the anvil tests).
 - **No external calls in `willPay`.** Voucher and Merkle `payerData` decode inline (no `this.`); signatures use `ECDSA.tryRecover` (EOA only, ERC-1271 dropped); the `registry.lockedBalanceOf` floor moved out of `_evaluate` into `previewWillPay` (off the node's validation path). `LOW_BALANCE` is now a preflight-only signal; the node enforces its own water level.
 - **No shared hot slot.** The R8 global cap is sharded across 8 per-sender buckets (`globalSpentShard` / `globalPeriodShard`, keyed by `sender % 8`, each allowing `cap/8`). `GasketRace.t.sol` proves the last-1-slot race within one shard; F-1's blast radius shrank to one shard (audit.md updated).
 - **Registry gas cap -> 2 gwei** in `gasket.config.json` and the CLI default (their recommendation; ~45 PROS water level). State 2 gwei in the funding email.
 - Docs updated: `README`, `docs/PRODUCT.md`, `docs/POLICY_GUIDE.md`, `audit.md`.
+- **Compliance proof added:** `docs/POLICY_COMPLIANCE.md` maps each of the three policy rules to code and to the starter-kit rule text, and `test/security/GasketPolicy.t.sol` (2 tests) proves `willPay` approves even when every registry read reverts (no external call) and that wall-clock time never rolls a budget (no clock read). `forge lint src/` is clean (no block-timestamp finding). 75 contract tests now.
 
 **Needs the developer:** send the prepared reply to `code@pharos.xyz` with the new address (below) before Wed 2026-12-16 23:59 UTC+8; the organiser then funds the vault. The old live sponsor `0x56fd…bc63` is superseded.
 
@@ -39,7 +40,7 @@ pnpm install          # once (pnpm 11; Node 22)
 pnpm check            # forge build + forge test + SDK build + typecheck + TS tests
 ```
 
-Expected: 73 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil is missing), 32 CLI tests, all passing.
+Expected: 75 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil is missing), 32 CLI tests, all passing.
 
 ## Done
 
