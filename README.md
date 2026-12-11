@@ -4,11 +4,11 @@
 
 Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `willPay` policy contract), on Pharos Atlantic testnet (chain `688689`).
 
-**Landing page: https://investorquab.github.io/gasket/**
+**Landing page: https://gasket-demo.vercel.app**
 
 | | |
 | --- | --- |
-| Landing page | https://investorquab.github.io/gasket/ |
+| Landing page | https://gasket-demo.vercel.app |
 | Contract | [`GasketSponsor`](contracts/src/GasketSponsor.sol): 9 composable rules, reason codes, config kept in step with the SponsorRegistry |
 | Atlantic policy | `willPay` reads no block clock, makes no external calls and writes no shared hot slot: the three published sponsor-policy rules, mapped to code and proven in [`docs/POLICY_COMPLIANCE.md`](docs/POLICY_COMPLIANCE.md) |
 | Live on Atlantic | policy-compliant sponsor [`0x7cc3…4817`](https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817), counter [`0xc749…971c`](https://atlantic.pharosscan.xyz/address/0xc749c173a07104e4fc632fd8e71d6b104fa6971c) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)). Vault funding is pending the organiser's review |

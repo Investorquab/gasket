@@ -103,7 +103,7 @@ Done (2026-12-08): `README.md` (rewritten), `docs/POLICY_GUIDE.md`, `docs/REVIEW
 Still to do:
 - README: add the final evidence links after the live run.
 
-Done (2026-12-10): landing page live at https://investorquab.github.io/gasket/ (static page in `site/`, deployed by `.github/workflows/pages.yml`). Linked at the README top and set as the repo's website (About box). The design kit assets under `site/assets/` are pruned to the ~450 KB the page loads.
+Done (2026-12-10, updated 2026-12-11): landing page live at https://gasket-demo.vercel.app (static page in `site/`, deployed to Vercel project `gasket`, auto-deploys from `main`). Moved off GitHub Pages because `*.github.io` is blocked on some networks (the developer's ISP, likely some judges) and loaded only over a VPN; Vercel's CDN is reachable without one. The GitHub Pages mirror (`.github/workflows/pages.yml`, https://investorquab.github.io/gasket/) is kept as a backup but is no longer the link given out. The Vercel URL is at the README top and set as the repo's website (About box). The design kit assets under `site/assets/` are pruned to the ~450 KB the page loads.
 
 Done (2026-12-10):
 - `docs/FEE_ATTRIBUTION.md`: written. Method (reservation vs settlement, sender side `solveSenderGas`, payer side `reconcilePayer`, included refusals) plus a worked example from the real FaucetSponsor tx `0xbda4…e2fe` (committed fixture `packages/sdk/test/fixtures/atlantic-0x53.json`: settled 0.000083316 PHRS, reserved 0.00015). The live A/B/C per-tx table comes from the final evidence run.
