@@ -43,6 +43,7 @@
   --nav: 72px;
   --padt: 120px;
   --padb: 72px;
+  --sec-pad: 64px;      /* top and bottom padding of every section (sections size to content) */
   --hgap: 48px;
   --hpadb: 64px;
   --bar: 0px;
@@ -105,7 +106,7 @@ html[data-radius] .panel { --p-r: var(--r-md); }
 /* a phone: the header 56, the sections padded 96 / 48, the hero's words 40 under the header and its
    content ending 24 above the fold, 24 at both sides, 12 between columns */
 @media (max-width: 639px) {
-  :root { --nav: 56px; --padt: 96px; --padb: 48px; --hgap: 40px; --hpadb: 24px; --gut: 24px; --gutter: 12px; --card-gap: 12px; --head-gap: 32px; }
+  :root { --nav: 56px; --padt: 96px; --padb: 48px; --hgap: 40px; --hpadb: 24px; --gut: 24px; --gutter: 12px; --card-gap: 12px; --head-gap: 32px; --sec-pad: 32px; }
 }
 @media (min-width: 640px) {
   :root { --gut: 48px; --section: 48px; --section-band: 72px; --card-pad: 24px; }
@@ -217,50 +218,15 @@ p { text-wrap: pretty; }
    section keeps at least its screens and grows past them rather than overlap the next. */
 main > :is(section, .section), footer.closing {
   position: relative; box-sizing: border-box;
-  height: calc(var(--h, 1) * 100vh); height: calc(var(--h, 1) * 100svh);
-  padding: var(--padt) 0 calc(var(--padb) + var(--bar));
+  padding: var(--sec-pad) 0 calc(var(--sec-pad) + var(--bar));
 }
-main > :is(section, .section) > :is(.wrap, .container), footer.closing > .wrap { position: relative; z-index: 1; height: 100%; }
+main > :is(section, .section) > :is(.wrap, .container), footer.closing > .wrap { position: relative; z-index: 1; }
 main > :is(section, .section) > :is(.wrap, .container):not(.grid) { display: flex; flex-direction: column; }
 /* a .wrap that is the section's grid too (class="wrap grid"): its rows start at the top */
 main > :is(section, .section) > :is(.wrap, .container).grid { align-content: start; }
-/* .fill: the block that takes what the screen leaves under the heading (a photograph, a frame) */
-main > :is(section, .section) > .wrap > .fill { flex: 1 1 0; min-height: 0; }
-/* two screens as two groups: row 1 the h2 and the first group, row 2 the rest (no second h2), starting
-   --padt under the second screen's top, so the second shot looks like any other section */
-main > :is(section, .section).g2, footer.closing.g2 { --h: 2; }
-main > :is(section, .section).g2 > :is(.wrap, .container), footer.closing.g2 > .wrap { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); row-gap: calc(var(--padt) + var(--padb) + var(--bar)); }
-main > :is(section, .section).g2 > :is(.wrap, .container) > *, footer.closing.g2 > .wrap > * { min-height: 0; align-self: start; }
-main > :is(section, .section).g2 > :is(.wrap, .container) > :is(.group, .fill) { align-self: stretch; }
-/* a group: one screen's part of a .g2 section (its h2 and first rows, or the rest) */
-.group { display: flex; flex-direction: column; min-height: 0; }
-/* each screen's card row runs down to that screen's foot (the cards stretch, their panels grow), so
-   the second screen of a .g2 is never a short row over an empty ground; both rows end on the same line */
-@media (min-width: 1024px) {
-  main > :is(section, .section).g2 > .wrap > .grid:last-child,
-  main > :is(section, .section).g2 > .wrap > .group > .grid:last-child { align-self: stretch; flex: 1 1 auto; min-height: 0; }
-}
-.group > .fill { flex: 1 1 0; min-height: 0; }
-@media (min-width: 640px) and (max-width: 1279px) {
-  main > :is(section, .section):not(.hero, .section--hero), footer.closing {
-    height: auto; min-height: calc(var(--h, 1) * 100vh); min-height: calc(var(--h, 1) * 100svh);
-  }
-  /* the section is a column and its .wrap takes all of it, so a .fill (a photograph, a frame) still
-     grows to the section's foot (a min-height percentage would not resolve, leaving it at its least) */
-  main > :is(section, .section):not(.hero, .section--hero), footer.closing { display: flex; flex-direction: column; }
-  main > :is(section, .section):not(.hero, .section--hero) > :is(.wrap, .container), footer.closing > .wrap { flex: 1 0 auto; height: auto; min-height: 0; }
-}
-/* a phone: lvh (the screen with its bars hidden) for every section but the hero; --hm when stacking
-   makes the content taller than the desktop count */
-@media (max-width: 639px) {
-  main > :is(section, .section):not(.hero, .section--hero), footer.closing {
-    height: calc(var(--hm, var(--h, 1)) * 100vh); height: calc(var(--hm, var(--h, 1)) * 100lvh);
-  }
-  main > :is(section, .section).g2m, footer.closing.g2m { --hm: 2; }
-  main > :is(section, .section).g2m > :is(.wrap, .container), footer.closing.g2m > .wrap { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); row-gap: calc(var(--padt) + var(--padb) + var(--bar)); }
-  main > :is(section, .section).g2:not(.g2m) > :is(.wrap, .container) { display: flex; row-gap: 0; }
-  main > :is(section, .section).g2:not(.g2m) > :is(.wrap, .container) > * { align-self: stretch; }
-}
+/* plain column helpers: sections size to their content, with no forced one-screen heights */
+.group { display: flex; flex-direction: column; }
+.fill { min-height: 0; }
 /* a layer: the photograph or ground of a whole section, under its words, edge to edge */
 main > :is(section, .section) > :is(img, video, canvas, picture).layer,
 footer.closing > :is(img, video, canvas, picture).layer {
@@ -275,7 +241,6 @@ main > :is(section, .section) > picture.layer > img { width: 100%; height: 100%;
    .hero-text holds the whole composition (the words, and the picture or window beside or under them);
    one docked strip (logos, three facts) may follow it, at most 96px, desktop only. */
 main > :is(.hero, .section--hero) {
-  height: 100vh; height: 100svh; min-height: 0;
   padding: calc(var(--nav) + var(--photo, 0px) + var(--hgap)) 0 calc(var(--hpadb) + var(--bar));
 }
 :is(.hero, .section--hero) > .wrap { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; row-gap: var(--s-7); }
