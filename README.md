@@ -110,7 +110,7 @@ Each rule is off or permissive until configured, so you switch on only what you 
 | R2 gas and fee caps | inflated gas limits and fees that lock budget (global and per function) | `GAS_LIMIT_TOO_HIGH`, `FEE_TOO_HIGH` |
 | R3 budget buckets | one user, or one group, taking everyone's share; budgets reset each period | `NO_BUCKET`, `BUCKET_EMPTY` |
 | R4 rate limit and cooldown | bursts of calls | `RATE_LIMITED`, `COOLDOWN` |
-| R5 vouchers | anyone without a pass from your server; the EIP-712 voucher binds sender, target, function, calldata hash, gas and fee ceilings, expiry and a one-time nonce; EOA or EIP-1271 signer | `VOUCHER_MISSING`, `VOUCHER_INVALID`, `VOUCHER_EXPIRED`, `VOUCHER_USED` |
+| R5 vouchers | anyone without a pass from your server; the EIP-712 voucher binds sender, target, function, calldata hash, gas and fee ceilings, expiry epoch and a one-time nonce; EOA signer (no external calls in `willPay`) | `VOUCHER_MISSING`, `VOUCHER_INVALID`, `VOUCHER_EXPIRED`, `VOUCHER_USED` |
 | R6 Merkle allowlist | addresses not on your list | `NOT_ON_ALLOWLIST` |
 | R7 revert strikes | accounts whose sponsored calls keep reverting (each revert still costs the sponsor) | `STRIKED_OUT` |
 | R8 circuit breaker | spending past a total per period, or below a floor of locked funds | `GLOBAL_CAP`, `LOW_BALANCE` |

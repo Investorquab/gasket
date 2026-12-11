@@ -53,10 +53,10 @@ One sponsor contract that runs a **pipeline of rules**. Each rule is a small, se
 | R2 | **Gas and fee caps**: max `gasLimit` per call and max `maxFeePerGas` (per rule or per selector) | locking budget with inflated gas | A |
 | R3 | **Per-account budget buckets**: each account (or group) has its own budget that resets each period; one account's use can never reach another's bucket | A draining B | B ("B stays intact") |
 | R4 | **Rate limit and cooldown**: at most N sponsored calls per window, minimum gap between calls | burst draining | B |
-| R5 | **Signed vouchers in `payerData`** (EIP-712): bound to sender, sponsor, chain, target, selector, calldata hash, gas cap, fee cap, expiry and a one-time nonce; signer is an EOA or a contract (EIP-1271); vouchers can be revoked | C claiming A's identity; replaying or editing a voucher | A |
+| R5 | **Signed vouchers in `payerData`** (EIP-712): bound to sender, sponsor, chain, target, selector, calldata hash, gas cap, fee cap, expiry epoch and a one-time nonce; signer is an **EOA** (`willPay` makes no external calls, so no ERC-1271); vouchers can be revoked | C claiming A's identity; replaying or editing a voucher | A |
 | R6 | **Merkle allowlist** (optional): sponsor only addresses in a published list | strangers | A |
 | R7 | **Revert strikes** (new): the policy marks each sponsored call "pending"; a Gasket-aware target clears the mark when the call succeeds. Because writes in `willPay` survive a revert, an uncleared mark on the sender's next request proves the last sponsored call reverted. After N strikes the account is paused for a cool-off. No off-chain trust. | draining by deliberately reverting calls, which the protocol still charges | B |
-| R8 | **Global circuit breaker**: a per-period cap on total sponsored spend, and an automatic stop when `registry.lockedBalanceOf(this)` falls below a floor | a pool running dry; one bad day | B |
+| R8 | **Global circuit breaker**: a per-period cap on total sponsored spend, sharded across 8 per-sender buckets so it is never a single hot storage slot; the locked-balance floor is enforced by the node and surfaced in preflight, not inside `willPay` | a pool running dry; one bad day | B |
 | R9 | **Owner controls**: pause, two-step ownership, separate roles for the voucher signer and the bucket manager, events for every change | operator mistakes | n/a |
 
 Also part of the contract:
@@ -148,7 +148,7 @@ Apps and agents import it. The CLI is a thin layer on top.
 
 1. The app's backend receives `{sender, to, data}` from a signed-in user.
 2. It applies its own rules (rate limits, the user's plan, an x402 payment).
-3. It signs an EIP-712 voucher bound to that exact call, with a short expiry, and returns it.
+3. It signs an EIP-712 voucher bound to that exact call, with a short expiry epoch, and returns it.
 4. The user's transaction carries the voucher in `payerData`, and R5 checks it on-chain.
 
 ### 5.4 Reviewer: reproduce everything
@@ -202,7 +202,7 @@ audit.md, AI_USAGE.md, LICENSE
 | Native `0x53` policy | yes | yes | partly (with 4337) | partly | **yes** |
 | Composable rules | no | no | no | no | **yes** |
 | Per-account buckets (B isolation) | per-sender budget | quota count | window per user | per-user cap | **buckets + groups** |
-| Voucher bound to the full call (calldata hash, caps, expiry, nonce, EIP-1271, revocation) | idea only | voucher signer | no | no | **yes** |
+| Voucher bound to the full call (calldata hash, caps, expiry epoch, nonce, revocation) | idea only | voucher signer | no | no | **yes** |
 | Revert strikes (trustless revert detection) | no | no | no | no | **yes** |
 | Circuit breaker on locked balance | idea only | no | no | global cap | **yes** |
 | Offline simulator + reusable boundary suite + invariants | no | unit tests | unit tests | unit tests | **yes** |

@@ -22,8 +22,8 @@ reasoning and deployment guidance. Failures are kept in the table below.
 | --- | --- | --- | --- |
 | Secrets | regex scan of tree + full history; key handling; logging | Clean | 8 hits, all false positives (OZ P256 constants, deliberate test keys) |
 | Identity / ownership | WRONG_CALLER, onlyOwner / onlyBucketManager, two-step transfer | Safe | one account can never touch another's private bucket |
-| Vouchers (R5) | replay, forgery, signer swap, EIP-1271 reentrancy, binding | Safe + F-4 | single-use nonce, EIP-712 binds chain + contract; value not bound (Info) |
-| Budget / accounting (R3/R8) | overflow, truncation, period rollover, shared pools | F-1, F-5 | no overspend; shared pools griefable by direct calls |
+| Vouchers (R5) | replay, forgery, signer swap, binding | Safe + F-4 | single-use nonce, EIP-712 binds chain + contract; **EOA-only signer, no external calls**; value not bound (Info) |
+| Budget / accounting (R3/R8) | overflow, truncation, period rollover, shared pools | F-1, F-5 | no overspend; shared pools griefable by direct calls, now bounded to one of 8 shards |
 | Strikes (R7) | cooldown logic, ack scope, non-ack targets | F-2, F-3, F-6 | one config footgun fixed; two documented limits |
 | Funds | fund / withdraw / claim reentrancy and theft | Safe | onlyOwner, no per-user balances |
 | SDK / CLI | 0x53 signing, voucher building, key loading | Safe | keys from env only, never logged; signing verified against real txs |
@@ -31,8 +31,19 @@ reasoning and deployment guidance. Failures are kept in the table below.
 **7 findings: 1 Medium, 3 Low, 3 Info. None Critical or High. No fund theft, no cross-account budget theft, no
 voucher replay.** The two cleanly fixable issues (F-2, F-5) are fixed and re-verified. The worst realistic
 impact is F-1: a member of a **shared** sponsor budget can deny that shared budget to the other members for a
-period, at the cost of their own gas and gaining nothing. It does not apply to the per-account-bucket
-configuration used for the submission.
+period, at the cost of their own gas and gaining nothing. Since the 2026-12-11 policy refactor (note below) the
+global cap is sharded, so a direct-call griefer now affects only its own 1-of-8 shard, not the whole sponsor;
+F-1 still does not apply to the per-account-bucket configuration used for the submission.
+
+### 2026-12-11 update: Atlantic sponsor-policy refactor
+
+To qualify for Track 1 vault funding, `willPay` was made compliant with the published Atlantic sponsor policy
+(starter kit `docs/SPONSOR_POLICY_NOTES.md` and `skills/pharos-sponsored-tx/SKILL.md`): it now reads no block
+clock (periods, windows, cooldowns and voucher expiry use an owner-bumped `currentEpoch`), makes no external
+calls (vouchers decode inline and verify with `ECDSA.tryRecover`, EOA only; the registry locked-balance check
+moved to `previewWillPay`), and writes no shared hot slot (the R8 global cap is sharded across 8 per-sender
+buckets). All 73 contract tests and the SDK/CLI suites stay green. Line references elsewhere in this audit
+predate the refactor; the findings and fixes are unchanged except F-1's blast radius, now bounded to one shard.
 
 ## Threat model
 
@@ -46,7 +57,7 @@ configuration used for the submission.
 
 **Attackers considered:** an anonymous sender building any `PaymentContext`; a funded user with their own
 bucket; a co-member of a shared bucket; a malicious contract set as voucher signer or ack target (owner-trusted,
-so a "what if this is compromised" case); a front-runner racing the global pool; a reviewer reading the public
+so a "what if this is compromised" case); a front-runner racing a shard of the global pool; a reviewer reading the public
 repo.
 
 **Trust boundaries:** sender ↔ sponsor (`willPay`, called as the sender), sponsor ↔ SponsorRegistry, target ↔
@@ -60,11 +71,11 @@ their own account. Admin setters are `onlyOwner` / `onlyBucketManager`; ownershi
 (`transferOwnership` → `acceptOwnership`, non-zero enforced). Evidence: existing rule tests (A0 `WRONG_CALLER`),
 and `invariant_strangerNeverSponsored`, `invariant_accountB_budgetUntouched` (4096 fuzzed calls).
 
-**Vouchers (R5).** The nonce is single-use: checked at `GasketSponsor.sol:290`, written at `:356`, keyed by the
-same `voucherSigner`. The EIP-712 digest binds `chainId` and `verifyingContract` (`:373-389`), so a voucher does
-not replay across chains or sponsors. EIP-1271 signer verification runs under `staticcall` inside the `view`
-evaluate path, so a contract signer cannot reenter `willPay` to double-spend a nonce. Evidence: the SDK anvil
-test (voucher digest equals the contract's) and the per-rule voucher tests.
+**Vouchers (R5).** The nonce is single-use, keyed by the `voucherSigner`. The EIP-712 digest binds `chainId` and
+`verifyingContract`, so a voucher does not replay across chains or sponsors. Signatures are verified with
+`ECDSA.tryRecover` (EOA only): since the 2026-12-11 refactor `willPay` makes no external calls, so there is no
+ERC-1271 staticcall and no contract-signer reentrancy surface at all. Evidence: the SDK anvil test (voucher
+digest equals the contract's) and the per-rule voucher tests.
 
 **Budget and accounting (R3/R8).** `cost = gasLimit * maxFeePerGas` is uint256; the bucket check
 `spent + cost > budgetPerPeriod` runs on full uint256 and `budgetPerPeriod` is uint128, so any `cost ≥ 2^128`

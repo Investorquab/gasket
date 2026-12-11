@@ -2,7 +2,19 @@
 
 **Update this file whenever you finish a step or stop.** The next agent starts here.
 
-Last updated: 2026-12-10. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). The repo is public and pushed at https://github.com/Investorquab/gasket (through commit 062bd66); `evidence/` is not committed yet, and recent doc edits are uncommitted.
+Last updated: 2026-12-11. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). The repo is public and pushed at https://github.com/Investorquab/gasket (through commit 062bd66); `evidence/` is not committed yet, and recent doc edits are uncommitted.
+
+### Changed 2026-12-11 (this session): Atlantic sponsor-policy compliance (Track 1 funding)
+
+The organiser reviewed `GasketSponsor.sol` for Track 1 vault funding and put it on **hold**: `willPay` broke three published Atlantic sponsor-policy rules. The rules were verified against the starter kit's `docs/SPONSOR_POLICY_NOTES.md` and `skills/pharos-sponsored-tx/SKILL.md` (both fetched and read; they say exactly what the review said). All three are fixed; `pnpm check` stays green (73 contract, 28 SDK, 32 CLI).
+
+- **No clock reads in `willPay`.** Periods, rate windows, cooldowns, strike cool-off and voucher expiry use an owner-bumped `currentEpoch` (new `bumpEpoch` / `setEpoch`, `EpochSet` event; starts at 1 so a real approval's `lastSponsoredAt` is never the "never" 0). Config field names keep their `Seconds` suffix for ABI stability; the unit is now epochs. `Voucher.expiry` -> `expiryEpoch` (new VOUCHER_TYPEHASH; SDK digest re-proven byte-for-byte by the anvil tests).
+- **No external calls in `willPay`.** Voucher and Merkle `payerData` decode inline (no `this.`); signatures use `ECDSA.tryRecover` (EOA only, ERC-1271 dropped); the `registry.lockedBalanceOf` floor moved out of `_evaluate` into `previewWillPay` (off the node's validation path). `LOW_BALANCE` is now a preflight-only signal; the node enforces its own water level.
+- **No shared hot slot.** The R8 global cap is sharded across 8 per-sender buckets (`globalSpentShard` / `globalPeriodShard`, keyed by `sender % 8`, each allowing `cap/8`). `GasketRace.t.sol` proves the last-1-slot race within one shard; F-1's blast radius shrank to one shard (audit.md updated).
+- **Registry gas cap -> 2 gwei** in `gasket.config.json` and the CLI default (their recommendation; ~45 PROS water level). State 2 gwei in the funding email.
+- Docs updated: `README`, `docs/PRODUCT.md`, `docs/POLICY_GUIDE.md`, `audit.md`.
+
+**Needs the developer:** redeploy the compliant GasketSponsor (live tx, spends quota, needs the funded deployer key in `.env`; dry run is ready), verify it on atlantic.pharosscan.xyz, then reply to `code@pharos.xyz` with the new address before Wed 2026-12-16 23:59 UTC+8 (draft prepared). The old live sponsor `0x56fd…bc63` is superseded by the redeploy.
 
 ### Changed 2026-12-10 (this session)
 
@@ -94,7 +106,7 @@ Voucher service (`packages/voucher-service`, with an x402 mode: Atlantic USDC `0
 
 ## Research conclusions (2026-12-08)
 
-Competitors (about 16 entries; scratch notes only): closest Track 1 rival is TriplePlayLabs/pharos-gasless (solid contract and CLI, live receipts via direct `willPay` calls that revert with a reason, water-level probes, per-block settlement reconciliation). No Track 1 entry has a self-sponsored 0x53 yet: everyone is below the water level. Gasket leads on rule depth (buckets, windows, strikes, Merkle, call-bound vouchers, EIP-1271), reason codes without revert, SponsorSim, and config sync.
+Competitors (about 16 entries; scratch notes only): closest Track 1 rival is TriplePlayLabs/pharos-gasless (solid contract and CLI, live receipts via direct `willPay` calls that revert with a reason, water-level probes, per-block settlement reconciliation). No Track 1 entry has a self-sponsored 0x53 yet: everyone is below the water level. Gasket leads on rule depth (buckets, epoch windows, strikes, Merkle, call-bound EOA vouchers, sharded circuit breaker), reason codes without revert, SponsorSim, and config sync.
 
 Plan items 1 to 4 are **done** (2026-12-08):
 1. `verify` direct mode: below the water level, refusal probes are direct `willPay` calls whose receipts carry the `Refused` reason; new identity case A0 (C claims to be A, refused `WRONG_CALLER`). End to end on anvil: 7/7 steps pass with receipts.

@@ -100,7 +100,7 @@ A bucket is a budget per period, shared by the accounts assigned to it. Every ap
 | `buckets[].id` | a number from 1 |
 | `buckets[].budgetPhrs` | budget per period, in PHRS |
 | `buckets[].accounts` | the accounts that draw from it |
-| `policy.periodSeconds` | the period length (86,400 = one day) |
+| `policy.periodSeconds` | kept for config compatibility; the active period is the owner-bumped **epoch** (advance it with `bumpEpoch`), because `willPay` reads no block clock |
 | `defaultBucket` | the bucket for accounts not listed anywhere; **0 means strangers get nothing** (`NO_BUCKET`) |
 
 When a bucket cannot cover the next reservation the sponsor refuses with `BUCKET_EMPTY`. One bucket per user isolates users from each other; one bucket for a group lets them share. An account can only ever spend its own bucket: another account, or the account itself calling `willPay` directly, cannot reach someone else's.
@@ -109,10 +109,12 @@ A bucket manager (`setBucketManager`, owner only) can set budgets and members wi
 
 ## R4: cooldown and rate limit
 
+`willPay` must be deterministic, so it reads no clock: cooldowns and windows are counted in **epochs**, not seconds. The owner advances the epoch with `bumpEpoch` (or a keeper on a schedule). The config field names keep their `Seconds` suffix for ABI compatibility; their unit is epochs.
+
 | Field | Meaning |
 | --- | --- |
-| `policy.cooldownSeconds` | minimum time between two sponsored calls from one account (`COOLDOWN`) |
-| `policy.maxCallsPerWindow`, `policy.windowSeconds` | at most this many sponsored calls per account per window (`RATE_LIMITED`); 0 turns it off |
+| `policy.cooldownSeconds` | minimum epochs between two sponsored calls from one account (`COOLDOWN`) |
+| `policy.maxCallsPerWindow`, `policy.windowSeconds` | at most this many sponsored calls per account per window of epochs (`RATE_LIMITED`); 0 turns it off |
 
 ## R5: vouchers (your server says yes, call by call)
 
@@ -120,9 +122,9 @@ Set `"accessMode": "VOUCHER"` and put the signer's key in `.env` as `VOUCHER_SIG
 
 - the sender, the target, the function selector and the hash of the exact calldata (or zero for any calldata),
 - the most gas and the highest fee it may use,
-- an expiry and a one-time nonce.
+- an expiry epoch and a one-time nonce.
 
-The sender's own signature covers `payerData`, so a voucher cannot be moved to another sender or another call. Refusals: `VOUCHER_MISSING`, `VOUCHER_INVALID` (wrong signer, sender, call, or limits), `VOUCHER_EXPIRED`, `VOUCHER_USED`. The signer may be an EOA or a contract wallet (EIP-1271). The signer or the owner can revoke a voucher before it is used with `revokeVoucher(nonce)`.
+The sender's own signature covers `payerData`, so a voucher cannot be moved to another sender or another call. Refusals: `VOUCHER_MISSING`, `VOUCHER_INVALID` (wrong signer, sender, call, or limits), `VOUCHER_EXPIRED`, `VOUCHER_USED`. The signer must be an **EOA**: `willPay` makes no external calls, so ERC-1271 contract-wallet signatures are not supported (the signature must recover to the signer address). The signer or the owner can revoke a voucher before it is used with `revokeVoucher(nonce)`.
 
 ```bash
 pnpm gasket voucher issue 1 --for '$A' --to counter --sig "increment(uint256)"
@@ -150,8 +152,8 @@ How it works: a target contract inherits `GasketAware` and marks its sponsored f
 
 | Field | Meaning |
 | --- | --- |
-| `policy.globalCapPerPeriodPhrs` | total reservations across all accounts per period (`GLOBAL_CAP`); "0" turns it off |
-| `policy.minLockedBalancePhrs` | refuse if approving would leave less than this locked in the registry (`LOW_BALANCE`) |
+| `policy.globalCapPerPeriodPhrs` | total reservations per period before `GLOBAL_CAP`; split across 8 per-sender shards (each allows cap/8) so no single hot storage slot serializes transactions; "0" turns it off |
+| `policy.minLockedBalancePhrs` | `previewWillPay` / preflight surface `LOW_BALANCE` if approving would leave less than this locked; the check is off the `willPay` validation path (which makes no external calls), and the node independently enforces its own water level |
 
 `LOW_BALANCE` also fires when the locked balance cannot cover the reservation itself, even with a floor of 0.
 
