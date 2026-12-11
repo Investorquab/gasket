@@ -1,0 +1,5 @@
+{
+  "outputDirectory": "site",
+  "buildCommand": "echo \"Gasket landing page is static, no build step\"",
+  "installCommand": "echo \"No dependencies to install\""
+}
