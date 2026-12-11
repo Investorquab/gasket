@@ -14,7 +14,9 @@ The organiser reviewed `GasketSponsor.sol` for Track 1 vault funding and put it 
 - **Registry gas cap -> 2 gwei** in `gasket.config.json` and the CLI default (their recommendation; ~45 PROS water level). State 2 gwei in the funding email.
 - Docs updated: `README`, `docs/PRODUCT.md`, `docs/POLICY_GUIDE.md`, `audit.md`.
 
-**Needs the developer:** redeploy the compliant GasketSponsor (live tx, spends quota, needs the funded deployer key in `.env`; dry run is ready), verify it on atlantic.pharosscan.xyz, then reply to `code@pharos.xyz` with the new address before Wed 2026-12-16 23:59 UTC+8 (draft prepared). The old live sponsor `0x56fd…bc63` is superseded by the redeploy.
+**Needs the developer:** redeploy the compliant GasketSponsor, verify it on atlantic.pharosscan.xyz, then reply to `code@pharos.xyz` with the new address before Wed 2026-12-16 23:59 UTC+8 (draft prepared). The old live sponsor `0x56fd…bc63` is superseded by the redeploy.
+
+**Redeploy blocked on deployer gas (2026-12-11).** `pnpm gasket deploy --broadcast` failed at `eth_estimateGas` ("execution has run out of gas") because the deployer `0x9D7875eA30aBaC09Fb5Ca3d6a4fEcdBFa93E51c3` (nonce 44) holds only **0.004 PHRS**: at ~1.2 gwei that affords ~3.35M gas, below what the deploy needs. **No transaction was sent; nothing was spent.** The dry run (`pnpm gasket deploy`) passes. Fix: top up the deployer to ~0.02-0.03 PHRS, then rerun `pnpm gasket deploy --broadcast` (it deploys the sponsor + example target and syncs the 2 gwei cap, 1 call rule, 2 buckets, OPEN mode). Do not use A/B/C for this; B is reserved.
 
 ### Changed 2026-12-10 (this session)
 
