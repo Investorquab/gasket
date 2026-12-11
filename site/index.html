@@ -89,6 +89,11 @@
   .ship-card p { color: var(--p-muted); font-size: 15px; margin: 0; }
   .proof-addr { display: block; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair); }
   .proof-addr .t-small { margin: 0 0 8px; }
+  /* the Risks and Rules screens hold less than a full screen; let them sit closer
+     to their content so the run from the hero down is less empty, still airy */
+  @media (min-width: 640px) {
+    main > #risks, main > #rules { height: auto; min-height: 80vh; min-height: 80svh; }
+  }
 </style>
 </head>
 <body>
