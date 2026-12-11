@@ -10,9 +10,10 @@ Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `
 | --- | --- |
 | Landing page | https://investorquab.github.io/gasket/ |
 | Contract | [`GasketSponsor`](contracts/src/GasketSponsor.sol): 9 composable rules, reason codes, config kept in step with the SponsorRegistry |
-| Live on Atlantic | sponsor [`0x56fd…bc63`](https://atlantic.pharosscan.xyz/address/0x56fd969563db3baab5ea5820794f0421a931bc63), counter [`0x9d78…2dac`](https://atlantic.pharosscan.xyz/address/0x9d781c837493d1eaebe7a2a363faa9cc8efc2dac) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)) |
+| Atlantic policy | `willPay` reads no block clock, makes no external calls and writes no shared hot slot: the three published sponsor-policy rules, mapped to code and proven in [`docs/POLICY_COMPLIANCE.md`](docs/POLICY_COMPLIANCE.md) |
+| Live on Atlantic | policy-compliant sponsor [`0x7cc3…4817`](https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817), counter [`0xc749…971c`](https://atlantic.pharosscan.xyz/address/0xc749c173a07104e4fc632fd8e71d6b104fa6971c) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)). Vault funding is pending the organiser's review |
 | Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 28 SDK tests, 32 CLI tests, 7 voucher-service tests: `pnpm check` |
-| Tooling | TypeScript SDK and the `gasket` CLI: deploy, configure, fund, preflight, send, attribute, verify, evidence |
+| Tooling | TypeScript SDK, the `gasket` CLI (deploy, configure, fund, bump-epoch, preflight, send, attribute, verify, evidence), SponsorSim offline test harness, and an x402 gas station |
 | Protocol findings | 5 Atlantic behaviours checked on-chain and recorded with sources in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) |
 
 ## Contents
@@ -21,7 +22,9 @@ Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `
 - [What it does](#what-it-does)
 - [How a sponsored call is checked](#how-a-sponsored-call-is-checked)
 - [The rules](#the-rules)
+- [Atlantic policy compliance](#atlantic-policy-compliance)
 - [The tools](#the-tools)
+- [The x402 gas station](#the-x402-gas-station)
 - [What we learned about Atlantic](#what-we-learned-about-atlantic)
 - [Architecture](#architecture)
 - [Security](#security)
@@ -118,6 +121,16 @@ Each rule is off or permissive until configured, so you switch on only what you 
 
 `previewWillPay` returns the decision, the first refusing rule and the reservation without writing anything, so apps and tools can explain a refusal before the user signs.
 
+## Atlantic policy compliance
+
+Pharos sets a policy for what `willPay` may do, so the network can schedule sponsored transactions safely, and a sponsor that breaks it cannot be funded. Gasket meets all of it, and proves it:
+
+- **No block-clock reads.** Budget periods, rate windows, cooldowns, strike cool-off and voucher expiry use an owner-bumped epoch (`gasket bump-epoch`, see [`docs/EPOCH_KEEPER.md`](docs/EPOCH_KEEPER.md)), not `block.timestamp`.
+- **No external calls in `willPay`.** Vouchers and proofs decode inline, signatures verify with `ECDSA.tryRecover` (EOA signers), and the locked-balance check sits in the off-path `previewWillPay`.
+- **No shared hot storage slot.** The circuit breaker is sharded across eight per-sender buckets.
+
+`forge lint src/` enforces the no-clock rule, and [`contracts/test/security/GasketPolicy.t.sol`](contracts/test/security/GasketPolicy.t.sol) proves `willPay` approves with every registry read reverting, and that wall-clock time never rolls a budget. Each rule is mapped to code and to the published policy text in [`docs/POLICY_COMPLIANCE.md`](docs/POLICY_COMPLIANCE.md).
+
 ## The tools
 
 | Command | What it does |
@@ -126,7 +139,9 @@ Each rule is off or permissive until configured, so you switch on only what you 
 | `gasket deploy [--broadcast]` | deploys the sponsor (and an example target), then applies the config |
 | `gasket configure [--broadcast]` | makes the live sponsor match the config file: caps, call rules, buckets and members, ack targets, voucher signer, access mode. Shows the plan first, sends only what differs, and revokes entries removed from the file |
 | `gasket fund <PHRS> [--broadcast]` | locks PHRS for the sponsor in the SponsorRegistry |
-| `gasket status` | caps, buckets, locked balance and whether the sponsor is above its water level |
+| `gasket bump-epoch [--broadcast]` | advances the epoch by one, rolling budgets, windows and cooldowns forward (owner only) |
+| `gasket set-epoch <n> [--broadcast]` | sets the epoch marker directly (owner only) |
+| `gasket status` | caps, buckets, locked balance, current epoch and whether the sponsor is above its water level |
 | `gasket check-account <addr>` | an account's bucket, remaining budget and strikes |
 | `gasket preflight` | free checks before signing: target simulation, gas with the payer, the payer's registry gas cap, funding, approval with reason, budget |
 | `gasket send [--broadcast]` | preflight, sign a `0x53` locally, broadcast, attribute the fee |
@@ -152,6 +167,22 @@ Every command that sends a transaction is a dry run unless `--broadcast` is give
 | CTL1, CTL2 | B: one clean call on our sponsor, then the official control on ChallengeSponsor (ReferenceApp.run(1), `--control`, always last) | sponsored, success |
 
 Account B never sends a forced or predicted-to-fail transaction, and the run stops before B if any earlier step failed. When the sponsor cannot take `0x53` (below the water level), `verify` switches to **direct mode**: the refusal cases become ordinary transactions calling `willPay`, whose receipts carry the `Refused` event and its reason code; cases that need a real `0x53` are left out and the run says so.
+
+### The x402 gas station
+
+[`packages/voucher-service`](packages/voucher-service) lets an agent with no PHRS pay a little USDC over [x402](https://www.x402.org/) and receive an EOA-signed Gasket voucher, then send its own sponsored transaction. The payment is the x402 "exact" scheme over EIP-3009 USDC; the voucher it returns is an ordinary R5 voucher, so this never touches `willPay`. It runs locally (no hosted dependency, so a reviewer can reproduce it with fresh accounts), and its x402 verification and voucher issuance are unit-tested offline.
+
+```bash
+# serve the gas station (holds the voucher signer key)
+SPONSOR=0x... VOUCHER_SIGNER_PRIVATE_KEY=0x... PRICE_USDC=0.01 \
+  pnpm --filter @gasket/voucher-service serve
+
+# an agent with no PHRS pays USDC and spends the voucher
+SERVICE_URL=http://localhost:8402 SPONSOR=0x... COUNTER=0x... PRIVATE_KEY=0x... \
+  pnpm --filter @gasket/voucher-service agent
+```
+
+See [`packages/voucher-service/README.md`](packages/voucher-service/README.md) for the full flow and environment.
 
 ## What we learned about Atlantic
 
@@ -238,6 +269,23 @@ pnpm gasket evidence
 
 Edit `gasket.config.json` and run `pnpm gasket configure --broadcast` to change rules later. To reproduce the boundary run with fresh accounts, follow [`docs/REVIEWER.md`](docs/REVIEWER.md).
 
+### Send a sponsored transaction from your app
+
+Point any transaction at the sponsor with `@gasket/sdk`:
+
+```ts
+import { sendSponsored } from "@gasket/sdk";
+
+const res = await sendSponsored(publicClient, userAccount, {
+  to: targetContract,
+  data: encodedCall,
+  payer: gasketSponsorAddress, // the sponsor pays the gas
+});
+// res.hash on success; res.preflight.reason explains a refusal, which is checked for free first
+```
+
+For gated access, put a voucher in `payerData` (sign one with the SDK's `voucherFor` + `signVoucher`, issue it from `gasket voucher issue`, or sell it through the x402 gas station).
+
 ## Extend it
 
 - **A new rule:** add a `Reason` in [`GasketTypes.sol`](contracts/src/GasketTypes.sol) and its message in [`packages/sdk/src/reasons.ts`](packages/sdk/src/reasons.ts) (a test fails if they drift), check it in `_evaluate`, record state in `_commit`, and add a rule test that asserts the exact reason.
@@ -269,7 +317,7 @@ docs/
 
 ## Limitations
 
-- **The water level.** A self-deployed sponsor needs roughly 11 to 50 PHRS locked before Atlantic will route any `0x53` to it. Our deployment holds 0.065 PHRS, so its live evidence so far comes from direct `willPay` calls; cases that need a real `0x53` (a sponsored revert, sponsored successes) need a funded sponsor.
+- **The water level.** A self-deployed sponsor needs roughly 11 to 50 PHRS locked (more at a higher gas-price cap) before Atlantic will route any `0x53` to it. The redeployed, policy-compliant sponsor holds 0 PHRS pending the organiser's Track 1 vault funding, so its live evidence so far comes from direct `willPay` calls; cases that need a real `0x53` (a sponsored revert, sponsored successes) run once the vault is funded.
 - **G is not published.** The water level formula's G (max gas per transaction) is not exposed by Atlantic's chain config; Gasket shows the level as a measured range and lets a successful gas estimate settle it.
 - **R7 needs cooperating targets.** Strikes rely on the target calling `ack` through `GasketAware`. The ack is best-effort: if it runs out of gas the call still succeeds but the account gets a strike it did not earn.
 - **Browser wallets** very likely cannot sign `0x53` (an unconfirmed assumption): apps use a session key or a backend.
