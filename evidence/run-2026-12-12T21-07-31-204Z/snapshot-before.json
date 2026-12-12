@@ -1,0 +1,60 @@
+{
+  "takenAt": "2026-12-12T21:07:31.204Z",
+  "chainId": 688689,
+  "block": {
+    "number": "34519698",
+    "timestamp": "1797109639"
+  },
+  "sponsor": {
+    "address": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "lockedInRegistry": "45000000000000000000",
+    "currentEpoch": "1",
+    "buckets": [
+      {
+        "id": 1,
+        "budgetPerPeriod": "20000000000000000",
+        "spent": "0",
+        "period": "0"
+      },
+      {
+        "id": 2,
+        "budgetPerPeriod": "20000000000000000",
+        "spent": "0",
+        "period": "0"
+      }
+    ]
+  },
+  "accounts": [
+    {
+      "role": "A",
+      "address": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "balance": "12525992000000000",
+      "nonce": 11,
+      "bucket": 1,
+      "remaining": "20000000000000000"
+    },
+    {
+      "role": "B",
+      "address": "0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a",
+      "balance": "20000000000000000",
+      "nonce": 0,
+      "bucket": 2,
+      "remaining": "20000000000000000"
+    },
+    {
+      "role": "C",
+      "address": "0x378F1bB3DC5cc6E965E895A481Dc35E772dC4ee4",
+      "balance": "2795451000000000",
+      "nonce": 5,
+      "bucket": 0,
+      "remaining": "0"
+    }
+  ],
+  "official": {
+    "sponsor": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+    "lockedBalance": "409993868334000000000",
+    "allowedTarget": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+    "remainingB": "10000000000000000",
+    "paused": false
+  }
+}

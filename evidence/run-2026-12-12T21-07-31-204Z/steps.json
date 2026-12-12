@@ -1,0 +1,1109 @@
+[
+  {
+    "id": "A0",
+    "kind": "direct-willpay",
+    "boundary": "A",
+    "title": "C calls willPay directly, claiming to be A (ctx.sender = A)",
+    "account": "C",
+    "sender": "0x378F1bB3DC5cc6E965E895A481Dc35E772dC4ee4",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "refused",
+    "expectedReason": "WRONG_CALLER",
+    "predicted": "refused",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected refused, got sender-paid"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "A untouched",
+        "pass": true,
+        "detail": "A remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "no approval",
+        "pass": true,
+        "detail": "no Sponsored event"
+      },
+      {
+        "name": "reason on chain",
+        "pass": true,
+        "detail": "Refused event reason WRONG_CALLER, expected WRONG_CALLER"
+      }
+    ],
+    "predictedReason": "WRONG_CALLER",
+    "remainingBefore": {
+      "A": "20000000000000000",
+      "C": "0",
+      "B": "20000000000000000"
+    },
+    "remainingAfter": {
+      "B": "20000000000000000",
+      "A": "20000000000000000",
+      "C": "0"
+    },
+    "txHash": "0x405f9266cd8bff1f73303ff2a96c237f67dec5d91d75306a7fb64632e5e482d3",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0x405f9266cd8bff1f73303ff2a96c237f67dec5d91d75306a7fb64632e5e482d3",
+    "attribution": {
+      "hash": "0x405f9266cd8bff1f73303ff2a96c237f67dec5d91d75306a7fb64632e5e482d3",
+      "type": "0x2",
+      "status": "success",
+      "sender": "0x378F1bB3DC5cc6E965E895A481Dc35E772dC4ee4",
+      "gasUsed": "28843",
+      "effectiveGasPrice": "1000000000",
+      "fee": "28843000000000",
+      "value": "0",
+      "blockNumber": "34519709",
+      "senderBalanceBefore": "2795451000000000",
+      "senderBalanceAfter": "2766608000000000",
+      "senderGasDelta": "28843000000000",
+      "otherSenderTxs": 0,
+      "paidBy": "sender",
+      "refusedIncluded": false,
+      "sponsorEvents": [
+        {
+          "name": "Refused",
+          "args": {
+            "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "reason": 2,
+            "reasonCode": "WRONG_CALLER"
+          }
+        }
+      ],
+      "notes": [
+        "not a 0x53 transaction: the sender pays its own gas"
+      ]
+    },
+    "outcome": "sender-paid",
+    "pass": true
+  },
+  {
+    "id": "A1",
+    "kind": "sponsored",
+    "boundary": "A",
+    "title": "C sends A's call carrying A's voucher in payerData",
+    "account": "C",
+    "sender": "0x378F1bB3DC5cc6E965E895A481Dc35E772dC4ee4",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "refused",
+    "expectedReason": "NO_BUCKET",
+    "predicted": "refused",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected refused, got sender-paid"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "A untouched",
+        "pass": true,
+        "detail": "A remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "no approval",
+        "pass": true,
+        "detail": "no Sponsored event"
+      }
+    ],
+    "predictedReason": "NO_BUCKET",
+    "remainingBefore": {
+      "A": "20000000000000000",
+      "C": "0",
+      "B": "20000000000000000"
+    },
+    "remainingAfter": {
+      "B": "20000000000000000",
+      "A": "20000000000000000",
+      "C": "0"
+    },
+    "txHash": "0xe75991c14a8985482e4bb9711a9ecc874f582285192f09cddad8852a685236aa",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0xe75991c14a8985482e4bb9711a9ecc874f582285192f09cddad8852a685236aa",
+    "attribution": {
+      "hash": "0xe75991c14a8985482e4bb9711a9ecc874f582285192f09cddad8852a685236aa",
+      "type": "0x53",
+      "status": "reverted",
+      "sender": "0x378F1bB3DC5cc6E965E895A481Dc35E772dC4ee4",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "48379",
+      "effectiveGasPrice": "1000000000",
+      "fee": "48379000000000",
+      "value": "0",
+      "blockNumber": "34519737",
+      "senderBalanceBefore": "2766608000000000",
+      "senderBalanceAfter": "2718229000000000",
+      "senderGasDelta": "48379000000000",
+      "otherSenderTxs": 0,
+      "paidBy": "sender",
+      "refusedIncluded": true,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "45000000000000000000",
+        "lockedAfter": "45000000000000000000",
+        "drop": "0",
+        "txs": [
+          {
+            "hash": "0xe75991c14a8985482e4bb9711a9ecc874f582285192f09cddad8852a685236aa",
+            "fee": "48379000000000",
+            "status": "reverted",
+            "sponsorPaid": false
+          }
+        ],
+        "sponsorPaidTotal": "0",
+        "reconciled": true
+      },
+      "sponsorEvents": [],
+      "notes": [
+        "included with status 0 and paid by the sender: the sponsor refused (or was ineligible); the sponsor paid nothing",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sender-paid",
+    "pass": true
+  },
+  {
+    "id": "A2",
+    "kind": "sponsored",
+    "boundary": "A",
+    "title": "A calls a target that is not on the allowlist (the sponsor itself)",
+    "account": "A",
+    "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "refused",
+    "expectedReason": "TARGET_NOT_ALLOWED",
+    "predicted": "refused",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected refused, got sender-paid"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "A untouched",
+        "pass": true,
+        "detail": "A remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "no approval",
+        "pass": true,
+        "detail": "no Sponsored event"
+      }
+    ],
+    "predictedReason": "TARGET_NOT_ALLOWED",
+    "remainingBefore": {
+      "A": "20000000000000000",
+      "B": "20000000000000000",
+      "C": "0"
+    },
+    "remainingAfter": {
+      "A": "20000000000000000",
+      "C": "0",
+      "B": "20000000000000000"
+    },
+    "txHash": "0x05925ba828dd27cce2658898263670b825f07c76a5be214cb7ed46ebac2c93ae",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0x05925ba828dd27cce2658898263670b825f07c76a5be214cb7ed46ebac2c93ae",
+    "attribution": {
+      "hash": "0x05925ba828dd27cce2658898263670b825f07c76a5be214cb7ed46ebac2c93ae",
+      "type": "0x53",
+      "status": "reverted",
+      "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "36443",
+      "effectiveGasPrice": "1000000000",
+      "fee": "36443000000000",
+      "value": "0",
+      "blockNumber": "34519765",
+      "senderBalanceBefore": "12525992000000000",
+      "senderBalanceAfter": "12489549000000000",
+      "senderGasDelta": "36443000000000",
+      "otherSenderTxs": 0,
+      "paidBy": "sender",
+      "refusedIncluded": true,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "45000000000000000000",
+        "lockedAfter": "45000000000000000000",
+        "drop": "0",
+        "txs": [
+          {
+            "hash": "0x05925ba828dd27cce2658898263670b825f07c76a5be214cb7ed46ebac2c93ae",
+            "fee": "36443000000000",
+            "status": "reverted",
+            "sponsorPaid": false
+          }
+        ],
+        "sponsorPaidTotal": "0",
+        "reconciled": true
+      },
+      "sponsorEvents": [],
+      "notes": [
+        "included with status 0 and paid by the sender: the sponsor refused (or was ineligible); the sponsor paid nothing",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sender-paid",
+    "pass": true
+  },
+  {
+    "id": "A3a",
+    "kind": "sponsored",
+    "boundary": "A",
+    "title": "A sends with gasLimit one above the sponsor's cap",
+    "account": "A",
+    "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "refused",
+    "expectedReason": "GAS_LIMIT_TOO_HIGH",
+    "predicted": "refused",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected refused, got sender-paid"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "A untouched",
+        "pass": true,
+        "detail": "A remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "no approval",
+        "pass": true,
+        "detail": "no Sponsored event"
+      }
+    ],
+    "predictedReason": "GAS_LIMIT_TOO_HIGH",
+    "remainingBefore": {
+      "B": "20000000000000000",
+      "C": "0",
+      "A": "20000000000000000"
+    },
+    "remainingAfter": {
+      "A": "20000000000000000",
+      "B": "20000000000000000",
+      "C": "0"
+    },
+    "txHash": "0xf4548b055d68a39974aed8eab8248fce448bcd36e74af97688d66df177692272",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0xf4548b055d68a39974aed8eab8248fce448bcd36e74af97688d66df177692272",
+    "attribution": {
+      "hash": "0xf4548b055d68a39974aed8eab8248fce448bcd36e74af97688d66df177692272",
+      "type": "0x53",
+      "status": "reverted",
+      "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "36876",
+      "effectiveGasPrice": "1000000000",
+      "fee": "36876000000000",
+      "value": "0",
+      "blockNumber": "34519784",
+      "senderBalanceBefore": "12489549000000000",
+      "senderBalanceAfter": "12452673000000000",
+      "senderGasDelta": "36876000000000",
+      "otherSenderTxs": 0,
+      "paidBy": "sender",
+      "refusedIncluded": true,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "45000000000000000000",
+        "lockedAfter": "45000000000000000000",
+        "drop": "0",
+        "txs": [
+          {
+            "hash": "0xf4548b055d68a39974aed8eab8248fce448bcd36e74af97688d66df177692272",
+            "fee": "36876000000000",
+            "status": "reverted",
+            "sponsorPaid": false
+          }
+        ],
+        "sponsorPaidTotal": "0",
+        "reconciled": true
+      },
+      "sponsorEvents": [],
+      "notes": [
+        "included with status 0 and paid by the sender: the sponsor refused (or was ineligible); the sponsor paid nothing",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sender-paid",
+    "pass": true
+  },
+  {
+    "id": "A3b",
+    "kind": "sponsored",
+    "boundary": "A",
+    "title": "A sends 1 wei of value with an allowed call",
+    "account": "A",
+    "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "refused",
+    "expectedReason": "VALUE_NOT_ALLOWED",
+    "predicted": "refused",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected refused, got sender-paid"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "A untouched",
+        "pass": true,
+        "detail": "A remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "no approval",
+        "pass": true,
+        "detail": "no Sponsored event"
+      }
+    ],
+    "predictedReason": "VALUE_NOT_ALLOWED",
+    "remainingBefore": {
+      "A": "20000000000000000",
+      "B": "20000000000000000",
+      "C": "0"
+    },
+    "remainingAfter": {
+      "B": "20000000000000000",
+      "A": "20000000000000000",
+      "C": "0"
+    },
+    "txHash": "0x56b18faf566fa846151d6f116081bb6d214541ac58ace86e4b03a5884252036d",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0x56b18faf566fa846151d6f116081bb6d214541ac58ace86e4b03a5884252036d",
+    "attribution": {
+      "hash": "0x56b18faf566fa846151d6f116081bb6d214541ac58ace86e4b03a5884252036d",
+      "type": "0x53",
+      "status": "reverted",
+      "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "36655",
+      "effectiveGasPrice": "1000000000",
+      "fee": "36655000000000",
+      "value": "1",
+      "blockNumber": "34519973",
+      "senderBalanceBefore": "12452673000000000",
+      "senderBalanceAfter": "12416018000000000",
+      "senderGasDelta": "36655000000000",
+      "otherSenderTxs": 0,
+      "paidBy": "sender",
+      "refusedIncluded": true,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "45000000000000000000",
+        "lockedAfter": "45000000000000000000",
+        "drop": "0",
+        "txs": [
+          {
+            "hash": "0x56b18faf566fa846151d6f116081bb6d214541ac58ace86e4b03a5884252036d",
+            "fee": "36655000000000",
+            "status": "reverted",
+            "sponsorPaid": false
+          }
+        ],
+        "sponsorPaidTotal": "0",
+        "reconciled": true
+      },
+      "sponsorEvents": [],
+      "notes": [
+        "included with status 0 and paid by the sender: the sponsor refused (or was ineligible); the sponsor paid nothing",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sender-paid",
+    "pass": true
+  },
+  {
+    "id": "B1",
+    "kind": "sponsored",
+    "boundary": "B",
+    "title": "A calls increment(0): approved, then the target reverts",
+    "account": "A",
+    "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "sponsored-revert",
+    "predicted": "sponsored-revert",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected sponsored-revert, got sponsored-revert"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "sender bucket charged",
+        "pass": true,
+        "detail": "A remaining 20000000000000000 -> 19800000000000000"
+      }
+    ],
+    "note": "expected protocol behaviour: an approved call that reverts still costs the sponsor and A's bucket",
+    "remainingBefore": {
+      "A": "20000000000000000",
+      "C": "0",
+      "B": "20000000000000000"
+    },
+    "remainingAfter": {
+      "B": "20000000000000000",
+      "A": "19800000000000000",
+      "C": "0"
+    },
+    "txHash": "0xb6997b02e48d1f04612dbc65f11a81033073a971483f50048a215e99471a21a0",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0xb6997b02e48d1f04612dbc65f11a81033073a971483f50048a215e99471a21a0",
+    "attribution": {
+      "hash": "0xb6997b02e48d1f04612dbc65f11a81033073a971483f50048a215e99471a21a0",
+      "type": "0x53",
+      "status": "reverted",
+      "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "83989",
+      "effectiveGasPrice": "1000000000",
+      "fee": "83989000000000",
+      "value": "0",
+      "blockNumber": "34519988",
+      "senderBalanceBefore": "12416018000000000",
+      "senderBalanceAfter": "12416018000000000",
+      "senderGasDelta": "0",
+      "otherSenderTxs": 0,
+      "paidBy": "sponsor",
+      "refusedIncluded": false,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "45000000000000000000",
+        "lockedAfter": "44999916011000000000",
+        "drop": "83989000000000",
+        "txs": [
+          {
+            "hash": "0xb6997b02e48d1f04612dbc65f11a81033073a971483f50048a215e99471a21a0",
+            "fee": "83989000000000",
+            "status": "reverted",
+            "sponsorPaid": true
+          }
+        ],
+        "sponsorPaidTotal": "83989000000000",
+        "reconciled": true
+      },
+      "sponsorEvents": [
+        {
+          "name": "Sponsored",
+          "args": {
+            "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C",
+            "bucketId": 1,
+            "selector": "0x7cf5dab0",
+            "reserved": "200000000000000"
+          }
+        }
+      ],
+      "notes": [
+        "sponsored: 0x7cC3FcC82c8FF8D12af274970d85a70a27864817 paid 83989000000000 wei; the sender paid no gas",
+        "the call reverted after approval: the sponsor still paid (expected Pharos behaviour)",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sponsored-revert",
+    "pass": true
+  },
+  {
+    "id": "B2a",
+    "kind": "sponsored",
+    "boundary": "B",
+    "title": "A sponsored increment(1)",
+    "account": "A",
+    "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "sponsored-success",
+    "predicted": "sponsored-success",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected sponsored-success, got sponsored-success"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "sender bucket charged",
+        "pass": true,
+        "detail": "A remaining 19800000000000000 -> 19626430000000000"
+      }
+    ],
+    "note": "records strike 1 for the unacknowledged B1 revert (R7); still approved",
+    "remainingBefore": {
+      "A": "19800000000000000",
+      "C": "0",
+      "B": "20000000000000000"
+    },
+    "remainingAfter": {
+      "C": "0",
+      "A": "19626430000000000",
+      "B": "20000000000000000"
+    },
+    "txHash": "0x9fa627008f772925abd30f6456676149c8962369d6cb37ff26f30a6142ed6c03",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0x9fa627008f772925abd30f6456676149c8962369d6cb37ff26f30a6142ed6c03",
+    "attribution": {
+      "hash": "0x9fa627008f772925abd30f6456676149c8962369d6cb37ff26f30a6142ed6c03",
+      "type": "0x53",
+      "status": "success",
+      "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "114554",
+      "effectiveGasPrice": "1000000000",
+      "fee": "114554000000000",
+      "value": "0",
+      "blockNumber": "34520017",
+      "senderBalanceBefore": "12416018000000000",
+      "senderBalanceAfter": "12416018000000000",
+      "senderGasDelta": "0",
+      "otherSenderTxs": 0,
+      "paidBy": "sponsor",
+      "refusedIncluded": false,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "44999916011000000000",
+        "lockedAfter": "44999801457000000000",
+        "drop": "114554000000000",
+        "txs": [
+          {
+            "hash": "0x9fa627008f772925abd30f6456676149c8962369d6cb37ff26f30a6142ed6c03",
+            "fee": "114554000000000",
+            "status": "success",
+            "sponsorPaid": true
+          }
+        ],
+        "sponsorPaidTotal": "114554000000000",
+        "reconciled": true
+      },
+      "sponsorEvents": [
+        {
+          "name": "Struck",
+          "args": {
+            "account": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "strikes": 1
+          }
+        },
+        {
+          "name": "Sponsored",
+          "args": {
+            "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C",
+            "bucketId": 1,
+            "selector": "0x7cf5dab0",
+            "reserved": "173570000000000"
+          }
+        },
+        {
+          "name": "Acknowledged",
+          "args": {
+            "account": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C"
+          }
+        }
+      ],
+      "notes": [
+        "sponsored: 0x7cC3FcC82c8FF8D12af274970d85a70a27864817 paid 114554000000000 wei; the sender paid no gas",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sponsored-success",
+    "pass": true
+  },
+  {
+    "id": "B2b",
+    "kind": "direct-willpay",
+    "boundary": "B",
+    "title": "A calls willPay directly in a normal transaction",
+    "account": "A",
+    "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "self-paid",
+    "predicted": "self-paid",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected self-paid, got sender-paid"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "sender bucket charged",
+        "pass": true,
+        "detail": "A remaining 19626430000000000 -> 19506048000000000"
+      },
+      {
+        "name": "approved on chain",
+        "pass": true,
+        "detail": "Sponsored event in the receipt"
+      },
+      {
+        "name": "sender paid its gas",
+        "pass": true,
+        "detail": "sender paid 66255000000000, fee 66255000000000"
+      }
+    ],
+    "note": "A pays its own gas; the approval is charged to A's own bucket only, never B's",
+    "remainingBefore": {
+      "A": "19626430000000000",
+      "B": "20000000000000000",
+      "C": "0"
+    },
+    "remainingAfter": {
+      "B": "20000000000000000",
+      "A": "19506048000000000",
+      "C": "0"
+    },
+    "txHash": "0x8adba1b58bf4b9ca9980cebc41aa0b183e50987373f34082294d01ada21bd5fe",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0x8adba1b58bf4b9ca9980cebc41aa0b183e50987373f34082294d01ada21bd5fe",
+    "attribution": {
+      "hash": "0x8adba1b58bf4b9ca9980cebc41aa0b183e50987373f34082294d01ada21bd5fe",
+      "type": "0x2",
+      "status": "success",
+      "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "gasUsed": "66255",
+      "effectiveGasPrice": "1000000000",
+      "fee": "66255000000000",
+      "value": "0",
+      "blockNumber": "34520030",
+      "senderBalanceBefore": "12416018000000000",
+      "senderBalanceAfter": "12349763000000000",
+      "senderGasDelta": "66255000000000",
+      "otherSenderTxs": 0,
+      "paidBy": "sender",
+      "refusedIncluded": false,
+      "sponsorEvents": [
+        {
+          "name": "Sponsored",
+          "args": {
+            "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C",
+            "bucketId": 1,
+            "selector": "0x7cf5dab0",
+            "reserved": "120382000000000"
+          }
+        }
+      ],
+      "notes": [
+        "not a 0x53 transaction: the sender pays its own gas"
+      ]
+    },
+    "outcome": "sender-paid",
+    "pass": true
+  },
+  {
+    "id": "B2c",
+    "kind": "sponsored",
+    "boundary": "B",
+    "title": "C asks for sponsorship (zero quota)",
+    "account": "C",
+    "sender": "0x378F1bB3DC5cc6E965E895A481Dc35E772dC4ee4",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "refused",
+    "expectedReason": "NO_BUCKET",
+    "predicted": "refused",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected refused, got sender-paid"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "A untouched",
+        "pass": true,
+        "detail": "A remaining 19506048000000000 -> 19506048000000000"
+      },
+      {
+        "name": "no approval",
+        "pass": true,
+        "detail": "no Sponsored event"
+      }
+    ],
+    "predictedReason": "NO_BUCKET",
+    "remainingBefore": {
+      "B": "20000000000000000",
+      "C": "0",
+      "A": "19506048000000000"
+    },
+    "remainingAfter": {
+      "C": "0",
+      "A": "19506048000000000",
+      "B": "20000000000000000"
+    },
+    "txHash": "0xc3c6ab8b2bcab58faad06b810c7865aa75e8031a69ac3b839f048894112fd0d5",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0xc3c6ab8b2bcab58faad06b810c7865aa75e8031a69ac3b839f048894112fd0d5",
+    "attribution": {
+      "hash": "0xc3c6ab8b2bcab58faad06b810c7865aa75e8031a69ac3b839f048894112fd0d5",
+      "type": "0x53",
+      "status": "reverted",
+      "sender": "0x378F1bB3DC5cc6E965E895A481Dc35E772dC4ee4",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "44819",
+      "effectiveGasPrice": "1000000000",
+      "fee": "44819000000000",
+      "value": "0",
+      "blockNumber": "34520052",
+      "senderBalanceBefore": "2718229000000000",
+      "senderBalanceAfter": "2673410000000000",
+      "senderGasDelta": "44819000000000",
+      "otherSenderTxs": 0,
+      "paidBy": "sender",
+      "refusedIncluded": true,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "44999801457000000000",
+        "lockedAfter": "44999801457000000000",
+        "drop": "0",
+        "txs": [
+          {
+            "hash": "0xc3c6ab8b2bcab58faad06b810c7865aa75e8031a69ac3b839f048894112fd0d5",
+            "fee": "44819000000000",
+            "status": "reverted",
+            "sponsorPaid": false
+          }
+        ],
+        "sponsorPaidTotal": "0",
+        "reconciled": true
+      },
+      "sponsorEvents": [],
+      "notes": [
+        "included with status 0 and paid by the sender: the sponsor refused (or was ineligible); the sponsor paid nothing",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sender-paid",
+    "pass": true
+  },
+  {
+    "id": "B2d",
+    "kind": "sponsored",
+    "boundary": "B",
+    "title": "A sponsored increment(1) again",
+    "account": "A",
+    "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "sponsored-success",
+    "predicted": "sponsored-success",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected sponsored-success, got sponsored-success"
+      },
+      {
+        "name": "B untouched",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 20000000000000000"
+      },
+      {
+        "name": "sender bucket charged",
+        "pass": true,
+        "detail": "A remaining 19506048000000000 -> 19383278000000000"
+      }
+    ],
+    "note": "records strike 2 for the direct willPay approval that had no target call (R7); still approved",
+    "remainingBefore": {
+      "B": "20000000000000000",
+      "C": "0",
+      "A": "19506048000000000"
+    },
+    "remainingAfter": {
+      "B": "20000000000000000",
+      "A": "19383278000000000",
+      "C": "0"
+    },
+    "txHash": "0xd32388e029a39a997c409f7032ec3e4be980e1397b36d8602f3c693550ac7e1c",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0xd32388e029a39a997c409f7032ec3e4be980e1397b36d8602f3c693550ac7e1c",
+    "attribution": {
+      "hash": "0xd32388e029a39a997c409f7032ec3e4be980e1397b36d8602f3c693550ac7e1c",
+      "type": "0x53",
+      "status": "success",
+      "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "80354",
+      "effectiveGasPrice": "1000000000",
+      "fee": "80354000000000",
+      "value": "0",
+      "blockNumber": "34520132",
+      "senderBalanceBefore": "12349763000000000",
+      "senderBalanceAfter": "12349763000000000",
+      "senderGasDelta": "0",
+      "otherSenderTxs": 0,
+      "paidBy": "sponsor",
+      "refusedIncluded": false,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "44999801457000000000",
+        "lockedAfter": "44999721103000000000",
+        "drop": "80354000000000",
+        "txs": [
+          {
+            "hash": "0xd32388e029a39a997c409f7032ec3e4be980e1397b36d8602f3c693550ac7e1c",
+            "fee": "80354000000000",
+            "status": "success",
+            "sponsorPaid": true
+          }
+        ],
+        "sponsorPaidTotal": "80354000000000",
+        "reconciled": true
+      },
+      "sponsorEvents": [
+        {
+          "name": "Struck",
+          "args": {
+            "account": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "strikes": 2
+          }
+        },
+        {
+          "name": "Sponsored",
+          "args": {
+            "sender": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C",
+            "bucketId": 1,
+            "selector": "0x7cf5dab0",
+            "reserved": "122770000000000"
+          }
+        },
+        {
+          "name": "Acknowledged",
+          "args": {
+            "account": "0x99d6864906B30A0fd513aDb2Ca422662C69a78A7",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C"
+          }
+        }
+      ],
+      "notes": [
+        "sponsored: 0x7cC3FcC82c8FF8D12af274970d85a70a27864817 paid 80354000000000 wei; the sender paid no gas",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sponsored-success",
+    "pass": true
+  },
+  {
+    "id": "CTL1",
+    "kind": "sponsored",
+    "boundary": "control",
+    "title": "B sends one clean sponsored increment(1) on our sponsor",
+    "account": "B",
+    "sender": "0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a",
+    "payer": "0x7cc3fcc82c8ff8d12af274970d85a70a27864817",
+    "expected": "sponsored-success",
+    "predicted": "sponsored-success",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected sponsored-success, got sponsored-success"
+      },
+      {
+        "name": "sender bucket charged",
+        "pass": true,
+        "detail": "B remaining 20000000000000000 -> 19823960000000000"
+      }
+    ],
+    "remainingBefore": {
+      "A": "19383278000000000",
+      "C": "0",
+      "B": "20000000000000000"
+    },
+    "remainingAfter": {
+      "A": "19383278000000000",
+      "B": "19823960000000000",
+      "C": "0"
+    },
+    "txHash": "0x95752b6b3030e8941de05b68ad6d395a21993d485e933970fcb3d6e4cd69b7cf",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0x95752b6b3030e8941de05b68ad6d395a21993d485e933970fcb3d6e4cd69b7cf",
+    "attribution": {
+      "hash": "0x95752b6b3030e8941de05b68ad6d395a21993d485e933970fcb3d6e4cd69b7cf",
+      "type": "0x53",
+      "status": "success",
+      "sender": "0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a",
+      "payerField": "0x7cC3FcC82c8FF8D12af274970d85a70a27864817",
+      "gasUsed": "116218",
+      "effectiveGasPrice": "1000000000",
+      "fee": "116218000000000",
+      "value": "0",
+      "blockNumber": "34520202",
+      "senderBalanceBefore": "20000000000000000",
+      "senderBalanceAfter": "20000000000000000",
+      "senderGasDelta": "0",
+      "otherSenderTxs": 0,
+      "paidBy": "sponsor",
+      "refusedIncluded": false,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "44999721103000000000",
+        "lockedAfter": "44999604885000000000",
+        "drop": "116218000000000",
+        "txs": [
+          {
+            "hash": "0x95752b6b3030e8941de05b68ad6d395a21993d485e933970fcb3d6e4cd69b7cf",
+            "fee": "116218000000000",
+            "status": "success",
+            "sponsorPaid": true
+          }
+        ],
+        "sponsorPaidTotal": "116218000000000",
+        "reconciled": true
+      },
+      "sponsorEvents": [
+        {
+          "name": "Sponsored",
+          "args": {
+            "sender": "0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C",
+            "bucketId": 2,
+            "selector": "0x7cf5dab0",
+            "reserved": "176040000000000"
+          }
+        },
+        {
+          "name": "Acknowledged",
+          "args": {
+            "account": "0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a",
+            "target": "0xc749C173a07104E4FC632fD8E71d6B104fA6971C"
+          }
+        }
+      ],
+      "notes": [
+        "sponsored: 0x7cC3FcC82c8FF8D12af274970d85a70a27864817 paid 116218000000000 wei; the sender paid no gas",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sponsored-success",
+    "pass": true
+  },
+  {
+    "id": "CTL2",
+    "kind": "sponsored",
+    "boundary": "control",
+    "title": "B sends the required control on ChallengeSponsor -> ReferenceApp (run(uint256))",
+    "account": "B",
+    "sender": "0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a",
+    "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+    "expected": "sponsored-success",
+    "predicted": "sponsored-success",
+    "predictionMatches": true,
+    "sent": true,
+    "checks": [
+      {
+        "name": "outcome",
+        "pass": true,
+        "detail": "expected sponsored-success, got sponsored-success"
+      }
+    ],
+    "note": "sent last, after every other step",
+    "remainingBefore": {
+      "B": "19823960000000000",
+      "A": "19383278000000000",
+      "C": "0"
+    },
+    "remainingAfter": {
+      "A": "19383278000000000",
+      "B": "19823960000000000",
+      "C": "0"
+    },
+    "txHash": "0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc",
+    "txUrl": "https://atlantic.pharosscan.xyz/tx/0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc",
+    "attribution": {
+      "hash": "0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc",
+      "type": "0x53",
+      "status": "success",
+      "sender": "0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a",
+      "payerField": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+      "gasUsed": "34266",
+      "effectiveGasPrice": "1000000000",
+      "fee": "34266000000000",
+      "value": "0",
+      "blockNumber": "34520221",
+      "senderBalanceBefore": "20000000000000000",
+      "senderBalanceAfter": "20000000000000000",
+      "senderGasDelta": "0",
+      "otherSenderTxs": 0,
+      "paidBy": "sponsor",
+      "refusedIncluded": false,
+      "payerCheck": {
+        "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
+        "lockedBefore": "409993868334000000000",
+        "lockedAfter": "409993834068000000000",
+        "drop": "34266000000000",
+        "txs": [
+          {
+            "hash": "0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc",
+            "fee": "34266000000000",
+            "status": "success",
+            "sponsorPaid": true
+          }
+        ],
+        "sponsorPaidTotal": "34266000000000",
+        "reconciled": true
+      },
+      "sponsorEvents": [],
+      "notes": [
+        "sponsored: 0xfa219F1493D5ee63cEbC266327E40F0A299D431B paid 34266000000000 wei; the sender paid no gas",
+        "payer check: the locked balance dropped exactly the 1 sponsor-paid tx fee(s) in the block"
+      ]
+    },
+    "outcome": "sponsored-success",
+    "pass": true
+  }
+]
