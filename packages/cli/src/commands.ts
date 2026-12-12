@@ -113,7 +113,7 @@ export async function deploy(ctx: Ctx, flags: Flags) {
   const policy = policyOf(ctx);
   console.log("Plan:");
   console.log(`  GasketSponsor on chain ${ctx.cfg.chainId}, registry ${ctx.cfg.registry}`);
-  console.log(`  caps: gas ${policy.maxGasLimit}, fee ${gwei(policy.maxFeePerGas)}, period ${p.periodSeconds}s, strikes ${p.maxStrikes}`);
+  console.log(`  caps: gas ${policy.maxGasLimit}, fee ${gwei(policy.maxFeePerGas)}, period = the owner-bumped epoch, strikes ${p.maxStrikes}`);
   if (ctx.cfg.deployCounter) console.log("  + GaslessCounter (GasketAware example target)");
   console.log(`  ${ctx.cfg.callRules.length} call rule(s), ${ctx.cfg.buckets.length} bucket(s), access ${ctx.cfg.accessMode}`);
   console.log("  then the rules, buckets and access settings are applied with the same sync as `gasket configure`");

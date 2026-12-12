@@ -47,7 +47,8 @@ Usage: gasket <command> [args] [--flags]
                                         the boundary runner: A (identity, call isolation), B (fee attribution,
                                         quota), then B's clean control. Dry run predicts every step for free;
                                         --broadcast sends them on your own sponsor and writes reports/run-*/;
-                                        --control also sends the official TargetedSponsor control, last.
+                                        --control also sends the official control (ChallengeSponsor ->
+                                        ReferenceApp.run(1)), last.
                                         Below the water level it uses direct willPay calls (refusals still
                                         leave their reason on-chain); --direct / --sponsored force a mode
   evidence [run-<id>] [--force]         secret-scan a reviewed run and write evidence/run-*/ with

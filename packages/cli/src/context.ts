@@ -96,8 +96,9 @@ export const DEFAULT_CONFIG: GasketConfig = {
     // buffer, so a 200k cap refused every honest call. 300k leaves room; R2 still blocks inflated limits.
     maxGasLimit: 300_000,
     // Sponsored txs on Atlantic pay the base fee (1 gwei). The cap is also the sponsor's registry gas price cap,
-    // and the node's "water level" (minimum locked balance) scales with it: about 11 to 50 PHRS per gwei of cap
-    // (measured 2026-12-08, see RESEARCH.md). So keep it at the base fee, not higher.
+    // and the node's "water level" (minimum locked balance) scales with it (about 11 to 50 PHRS per gwei, measured
+    // 2026-12-08; the organiser's figure is 40 PROS at 2 gwei, see RESEARCH.md). 2 gwei is the organiser's
+    // recommended cap: twice the base fee leaves headroom without raising the water level much.
     maxFeePerGasGwei: "2",
     maxCallsPerWindow: 0,
     windowSeconds: 0,

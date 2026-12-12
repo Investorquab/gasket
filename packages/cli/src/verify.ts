@@ -74,7 +74,7 @@ export interface PlanOptions {
   defaultBucket: number;
   hasSigner: boolean;
   control: GasketConfig["control"];
-  /** Include the official TargetedSponsor control (needs --control). */
+  /** Include the official control on ChallengeSponsor -> ReferenceApp.run(1) (needs --control). */
   officialControl: boolean;
   /**
    * Direct mode: send the refusal probes as normal transactions calling willPay (the sender pays its own gas).
