@@ -9,11 +9,11 @@ reasoning and deployment guidance. Failures are kept in the table below.
 
 | | |
 | --- | --- |
-| Date | 2026-12-10 |
+| Date | 2026-12-10 (updated 2026-12-11 for the policy refactor and 2026-12-12 for the live run and the trial bucket) |
 | Commit audited | the commit that adds this file (base `062bd66`); fixes in the same change set |
-| Contracts (not yet re-deployed) | `GasketSponsor.sol`, `GasketTypes.sol`, `GasketAware.sol`, `examples/GaslessCounter.sol`. Rehearsal sponsor on Atlantic `0x56fd969563db3baab5ea5820794f0421a931bc63` (not attacked) |
+| Contracts | `GasketSponsor.sol`, `GasketTypes.sol`, `GasketAware.sol`, `examples/GaslessCounter.sol`. Live sponsor on Atlantic `0x7cc3fcc82c8ff8d12af274970d85a70a27864817` (policy-compliant redeploy, 2026-12-11; not attacked). The earlier rehearsal sponsor `0x56fd…bc63` is retired |
 | Toolchain | Foundry 1.10, solc 0.8.24 (evm cancun), Node 22, pnpm 11 |
-| Tests | 75 contract tests (incl. 4 invariants, the 5 `test/security/GasketAudit.t.sol` and the 2 `test/security/GasketPolicy.t.sol`), 28 SDK, 32 CLI; all green |
+| Tests | 75 contract tests (incl. 4 invariants, the 5 `test/security/GasketAudit.t.sol` and the 2 `test/security/GasketPolicy.t.sol`), 34 SDK, 34 CLI, 7 voucher-service; all green (2026-12-12) |
 | Method | secret sweep (tree + 49 commits of history); recon read (identity, money, external trust); one in-session fresh-eyes subagent; every reported item re-verified against the code; forge PoCs for confirmed behaviours |
 
 ## Summary
@@ -33,7 +33,10 @@ voucher replay.** The two cleanly fixable issues (F-2, F-5) are fixed and re-ver
 impact is F-1: a member of a **shared** sponsor budget can deny that shared budget to the other members for a
 period, at the cost of their own gas and gaining nothing. Since the 2026-12-11 policy refactor (note below) the
 global cap is sharded, so a direct-call griefer now affects only its own 1-of-8 shard, not the whole sponsor;
-F-1 still does not apply to the per-account-bucket configuration used for the submission.
+F-1 does not apply to A's and B's per-account buckets. Since 2026-12-12 the live sponsor also has a **shared
+trial bucket** (bucket 3, 0.05 PHRS, the default for any account without its own bucket) so reviewers can try it
+with fresh wallets. That bucket is F-1's case by choice: anyone can use it up for the current epoch, at their own
+gas cost, and the owner refills it with `gasket bump-epoch`. A's and B's buckets are unaffected.
 
 ### 2026-12-11 update: Atlantic sponsor-policy refactor
 
@@ -66,7 +69,7 @@ sponsor (`ack`), owner ↔ user, user ↔ user (shared buckets, global cap).
 ## Checks by area, with evidence
 
 **Identity and ownership.** `willPay` refuses `WRONG_CALLER` unless `msg.sender == ctx.sender`
-(`GasketSponsor.sol:203`), and `_commit` only ever writes `accounts[ctx.sender]`, so a caller can only affect
+(the first check in `willPay`), and `_commit` only ever writes `accounts[ctx.sender]`, so a caller can only affect
 their own account. Admin setters are `onlyOwner` / `onlyBucketManager`; ownership is two-step
 (`transferOwnership` → `acceptOwnership`, non-zero enforced). Evidence: existing rule tests (A0 `WRONG_CALLER`),
 and `invariant_strangerNeverSponsored`, `invariant_accountB_budgetUntouched` (4096 fuzzed calls).
@@ -90,7 +93,7 @@ Evidence: `test/security/GasketAudit.t.sol` and the existing R7 rule tests.
 sends to an owner-chosen address; the contract holds no per-user balances. No unprivileged path. F-7 notes that
 third-party donations are not refundable.
 
-**SDK / CLI.** Keys are read only from environment variables (`context.ts:160-165`) and never put on the command
+**SDK / CLI.** Keys are read only from environment variables (`packages/cli/src/context.ts`) and never put on the command
 line or logged; `.env*`, `*.key`, `*.pem`, `keys.json` are git-ignored. The 0x53 signer keeps the key inside the
 account object and is verified against two real Atlantic transactions (`test/fixtures/atlantic-0x53.json`). The
 `gasket evidence` scanner refuses a planted key and ignores known public dev keys.
@@ -99,9 +102,9 @@ account object and is verified against two real Atlantic transactions (`test/fix
 
 | ID | Severity | What was wrong and its impact | How exploited (one line) | Fix / status | Re-verified |
 | --- | --- | --- | --- | --- | --- |
-| F-1 | Medium | A direct `willPay` call commits shared accounting (global cap, a shared bucket) with no real sponsorship. A member of a shared budget can deny it to the others for the period. Not applicable to per-account buckets (self-harm only). Attacker gains nothing and pays their own gas. | Call `willPay` directly from an allowlisted/funded EOA until `globalSpent` or the shared bucket hits its cap; others then get `GLOBAL_CAP` / `BUCKET_EMPTY`. `test_F1_directWillPay_advancesGlobalCap_withoutSponsoring` | **Open by design** - infeasible to patch (willPay is called *as the sender*, so a protocol call and a direct call are indistinguishable). Documented; deployment guidance: use per-account buckets or VOUCHER mode (each direct call burns a single-use nonce). | 3 `test_F1_*` tests pin the behaviour and the safe private-bucket case |
+| F-1 | Medium | A direct `willPay` call commits shared accounting (global cap, a shared bucket) with no real sponsorship. A member of a shared budget can deny it to the others for the period. Not applicable to per-account buckets (self-harm only). Attacker gains nothing and pays their own gas. | Call `willPay` directly from an allowlisted/funded EOA until `globalSpent` or the shared bucket hits its cap; others then get `GLOBAL_CAP` / `BUCKET_EMPTY`. `test_F1_directWillPay_advancesGlobalCap_withoutSponsoring` | **Open by design** - infeasible to patch (willPay is called *as the sender*, so a protocol call and a direct call are indistinguishable). Documented; deployment guidance: use per-account buckets or VOUCHER mode (each direct call burns a single-use nonce). Live since 2026-12-12: the shared trial bucket accepts this risk on purpose, capped at 0.05 PHRS per epoch. | 3 `test_F1_*` tests pin the behaviour and the safe private-bucket case |
 | F-2 | Low | `maxStrikes > 0` with `strikeCooldown == 0` made the `STRIKED_OUT` gate unreachable, so R7 was silently off. Owner config footgun. | Enable strikes, leave cooldown 0; reverting sponsored calls never cool an account off. | **Fixed:** `_setConfig` now reverts `BadConfig` for that combination. | `test_F2_setConfig_rejectsStrikesWithoutCooldown`, `..._acceptsStrikesWithCooldown` |
-| F-3 | Low | R7 only strikes targets listed as ack targets (`a.pending = ackTargets[c.to]`). A reverting call to an allowed but non-ack target still costs the sponsor its reservation and earns no strike. Bounded by R3/R4. | Repeatedly send reverting calldata to an allowed non-ack target. | **Documented** limitation (README, STATUS, Limitations below). Use `GasketAware` ack targets for allowlisted selectors. | Covered by the R7 rule tests and the documented bound |
+| F-3 | Low | R7 only strikes targets listed as ack targets (`a.pending = ackTargets[c.to]`). A reverting call to an allowed but non-ack target still costs the sponsor its reservation and earns no strike. Bounded by R3/R4. | Repeatedly send reverting calldata to an allowed non-ack target. | **Documented** limitation (README Limitations, "R7 needs cooperating targets"). Use `GasketAware` ack targets for allowlisted selectors. | Covered by the R7 rule tests and the documented bound |
 | F-4 | Info | The voucher binds sender/target/selector/dataHash/gas/fee/expiry/nonce but not the call `value`; `dataHash == 0` is a selector-wide wildcard. "Bound to the exact call" is slightly oversold. | A voucher plus a rule with `allowValue = true` authorises any value for that selector. | **Documented.** `value` is separately gated by R1 `allowValue` (default false), so exposure needs an explicit owner opt-in. Binding value would change the typehash (not done). | Behaviour is by design; noted |
 | F-5 | Info | The comment at the `cost` computation claimed the product "cannot overflow uint128"; the reasoning was wrong though the outcome is safe. | n/a (comment only) | **Fixed:** comment corrected to the real reason (the budget check refuses `cost ≥ 2^128`). | Full suite green |
 | F-6 | Low | Any listed ack target can clear any account's `pending` via `ack(account)`, defeating R7 for arbitrary accounts. | A buggy or compromised ack target calls `ack` for unrelated accounts. | **Documented.** Behind the owner-only `setAckTarget` allowlist; only ack targets you trust. | Behaviour is by design; noted |
@@ -111,7 +114,8 @@ account object and is verified against two real Atlantic transactions (`test/fix
 
 - **No live attack.** Nothing was run against the deployed Atlantic sponsor or the SponsorRegistry; the registry
   withdrawal semantics are inferred from bytecode selectors (see `docs/research/RESEARCH.md`) and are trusted.
-  The live boundary run (`gasket verify --broadcast`) is the on-chain check, pending the assigned accounts.
+  The on-chain check is the live boundary run with the assigned accounts on 2026-12-12: 12 of 12 steps passed
+  ([`evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md`](evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md)).
 - **F-1 is inherent.** Any sponsor that keeps budget state in `willPay` shares this property on Pharos. Gasket
   limits it with per-account buckets and the VOUCHER nonce; a shared pool among untrusting parties remains a
   trusted-group primitive.
