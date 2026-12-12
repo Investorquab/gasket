@@ -233,8 +233,8 @@
       <div class="grid ships-top">
         <article class="card card--open span-7 ship-hero">
           <span class="ship-label">x402 gas station</span>
-          <h3>An agent with no PHRS can still pay its own way</h3>
-          <p>A zero-balance agent pays a little USDC over x402 and receives a signed, call-bound sponsorship voucher, then sends its own gasless transaction. It runs locally as its own service and never touches willPay.</p>
+          <h3>An agent can pay for its gas in USDC</h3>
+          <p>An agent pays a little USDC over x402 and receives a signed, call-bound sponsorship voucher, then sends its own sponsored transaction without spending PHRS on gas. It runs locally, never touches willPay and pairs with a sponsor in voucher mode. Tested offline; the live run is planned.</p>
         </article>
         <article class="card card--open span-5 ship-hero">
           <span class="ship-label">gasket CLI</span>
@@ -318,7 +318,7 @@
         <div class="faq__item"><h3>What does it cost?</h3><p>Nothing. Gasket is MIT-licensed and built to be the willPay policy Pharos developers start from.</p></div>
         <div class="faq__item"><h3>Is it audited?</h3><p>Internally. The repo ships an audit with a threat model, the attacks tried, and fixes with regression tests. It is not independently audited.</p></div>
         <div class="faq__item"><h3>How is this different from an ERC-4337 paymaster?</h3><p>Gasket is a native Pharos willPay sponsor, not a 4337 layer. It answers the protocol's own sponsorship hook directly.</p></div>
-        <div class="faq__item"><h3>Can an agent pay for its own gas?</h3><p>Yes. The x402 gas station lets a zero-PHRS agent pay a little USDC over x402 and receive a signed sponsorship voucher, then send its own gasless transaction. It runs locally and never touches willPay.</p></div>
+        <div class="faq__item"><h3>Can an agent pay for its own gas?</h3><p>Yes, in USDC. The x402 gas station lets an agent pay a little USDC over x402 for a signed sponsorship voucher, then send its own sponsored transaction. It needs a sponsor in voucher mode and an agent address that exists on-chain. It is tested offline; a live Atlantic run is planned after the hackathon.</p></div>
         <div class="faq__item"><h3>Does it meet Pharos's sponsor policy?</h3><p>Yes. willPay reads no block clock, makes no external calls and writes no shared storage slot, the three rules Pharos requires for a fundable sponsor. A linter and a dedicated test prove it; the repo maps each rule to the code.</p></div>
         <div class="faq__item"><h3>What ships with it?</h3><p>The sponsor contract, a TypeScript SDK and the gasket CLI (deploy, configure, fund, preflight, send, attribute, verify, evidence), SponsorSim for offline tests, fee attribution, and an x402 gas station. All MIT-licensed.</p></div>
         <div class="faq__item"><h3>Which network does it run on?</h3><p>Pharos Atlantic testnet, chain 688689. The contract, SDK and CLI are verified against real Atlantic transactions.</p></div>

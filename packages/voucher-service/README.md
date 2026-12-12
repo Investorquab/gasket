@@ -1,6 +1,8 @@
 # @gasket/voucher-service
 
-An **x402 gas station** for Gasket: an agent pays a little USDC over [x402](https://www.x402.org/) and gets back an EOA-signed Gasket voucher it can spend on a sponsored (0x53) transaction. A zero-PHRS agent can buy its own sponsorship.
+An **x402 gas station** for Gasket: an agent pays a little USDC over [x402](https://www.x402.org/) and gets back an EOA-signed Gasket voucher it can spend on a sponsored (0x53) transaction. The agent never spends PHRS on gas.
+
+**Status:** built and unit-tested offline (7 tests); not yet run end to end on Atlantic. It needs a sponsor in VOUCHER mode (in OPEN mode a voucher changes nothing), and the agent's address must exist on-chain once: Atlantic refuses a never-used address (errcode 80004), even when the sponsor pays.
 
 Part of [Gasket](../../README.md). Landing page: https://gasket-demo.vercel.app
 
@@ -39,7 +41,7 @@ SETTLE=trust \
 pnpm --filter @gasket/voucher-service serve
 ```
 
-Run the agent (zero-PHRS account; it pays USDC and sends the 0x53):
+Run the agent (it holds USDC, pays for its voucher, and sends the 0x53 without spending PHRS on gas):
 
 ```bash
 SERVICE_URL=http://localhost:8402 \

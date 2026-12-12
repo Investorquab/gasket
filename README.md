@@ -188,14 +188,16 @@ Account B never sends a forced or predicted-to-fail transaction, and the run sto
 
 ### The x402 gas station
 
-[`packages/voucher-service`](packages/voucher-service) lets an agent with no PHRS pay a little USDC over [x402](https://www.x402.org/) and receive an EOA-signed Gasket voucher, then send its own sponsored transaction. The payment is the x402 "exact" scheme over EIP-3009 USDC; the voucher it returns is an ordinary R5 voucher, so this never touches `willPay`. It runs locally (no hosted dependency, so a reviewer can reproduce it with fresh accounts), and its x402 verification and voucher issuance are unit-tested offline.
+[`packages/voucher-service`](packages/voucher-service) lets an agent pay for its gas in USDC instead of PHRS: it pays a little USDC over [x402](https://www.x402.org/), receives an EOA-signed Gasket voucher bound to one call, then sends its own sponsored transaction. The payment is the x402 "exact" scheme over EIP-3009 USDC; the voucher it returns is an ordinary R5 voucher, so this never touches `willPay`. It runs locally (no hosted dependency, so a reviewer can reproduce it with fresh accounts), and its x402 verification and voucher issuance are unit-tested offline.
+
+What it needs, and what is not shown yet: the sponsor must run in VOUCHER mode (in OPEN mode, which our live sponsor uses, a voucher changes nothing), and the agent's address must exist on-chain once (Atlantic refuses a never-used address, errcode 80004). It has not been run end to end on Atlantic; that run is planned together with the live VOUCHER-mode run (see [Planned after the hackathon](#planned-after-the-hackathon)).
 
 ```bash
 # serve the gas station (holds the voucher signer key)
 SPONSOR=0x... VOUCHER_SIGNER_PRIVATE_KEY=0x... PRICE_USDC=0.01 \
   pnpm --filter @gasket/voucher-service serve
 
-# an agent with no PHRS pays USDC and spends the voucher
+# an agent pays USDC (no PHRS for gas) and spends the voucher
 SERVICE_URL=http://localhost:8402 SPONSOR=0x... COUNTER=0x... PRIVATE_KEY=0x... \
   pnpm --filter @gasket/voucher-service agent
 ```
@@ -234,7 +236,7 @@ flowchart LR
 - [`contracts/test/sim/`](contracts/test/sim): SponsorSim runs `0x53` semantics inside Foundry (node checks, `willPay` as the sender, writes that persist through a revert, settlement). `SponsorBoundarySuite` is reusable: inherit it and any sponsor gets the boundary cases as tests. See [`docs/SPONSORSIM.md`](docs/SPONSORSIM.md).
 - [`packages/sdk`](packages/sdk): `0x53` encode, sign, decode and recover (rebuilds two real Atlantic transactions byte for byte), preflight, funding, attribution, vouchers, reason codes.
 - [`packages/cli`](packages/cli): the `gasket` command.
-- [`packages/voucher-service`](packages/voucher-service): an x402 gas station. A zero-PHRS agent pays a little USDC over x402 and gets an EOA-signed sponsorship voucher, then sends its own sponsored transaction. Off-chain; it never touches `willPay`.
+- [`packages/voucher-service`](packages/voucher-service): an x402 gas station. An agent pays a little USDC over x402 and gets an EOA-signed sponsorship voucher, then sends its own sponsored transaction without spending PHRS on gas. Off-chain; it never touches `willPay`. Offline-tested; needs a VOUCHER-mode sponsor.
 
 ## Security
 
@@ -371,6 +373,7 @@ audit.md               the internal security audit
 ## Planned after the hackathon
 
 - **A live VOUCHER-mode run.** VOUCHER mode (every sponsored call carries an EIP-712 voucher bound to that exact call) is built and tested: the whole boundary suite runs in both OPEN and VOUCHER mode in SponsorSim, and an anvil test proves the SDK's voucher digest equals the contract's. It has not been run on Atlantic. Our only funded sponsor runs in OPEN mode for the final evidence, and switching it would have meant about four owner configuration changes on the live sponsor during judging, plus a temporary strike-limit change, because test account A already holds two strikes from the final run and strikes clear only after a long epoch cooldown. We chose a stable, documented live sponsor over that. Next: a dedicated voucher-mode sponsor with its own funding, so VOUCHER_MISSING and VOUCHER_INVALID get Atlantic receipts too.
+- **A live x402 gas-station run.** The same voucher-mode sponsor lets the x402 gas station (`packages/voucher-service`) run end to end on Atlantic: an agent pays USDC, gets a voucher, and sends its sponsored transaction. Today it is unit-tested offline only.
 
 ## Limitations
 

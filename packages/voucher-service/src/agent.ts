@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The gas-station agent: a zero-PHRS account that buys its own sponsorship. It asks the service for a voucher,
+ * The gas-station agent: an account that pays for its gas in USDC by buying its own sponsorship. It asks the service for a voucher,
  * gets a 402, pays the price with a signed EIP-3009 USDC authorization, receives the voucher, and spends it by
  * sending a sponsored (0x53) transaction through the Gasket SDK.
  *
