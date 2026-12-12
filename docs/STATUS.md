@@ -2,7 +2,19 @@
 
 **Update this file whenever you finish a step or stop.** The next agent starts here.
 
-Last updated: 2026-12-11. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). The repo is public and pushed at https://github.com/Investorquab/gasket (through commit 062bd66); `evidence/` is not committed yet, and recent doc edits are uncommitted.
+Last updated: 2026-12-12.
+
+### 2026-12-12: Track 1 funding granted, sponsor is above the water level
+
+The organiser approved the compliant sponsor and locked **45 PROS** for `0x7cc3…4817` (lock tx `0xf3093783…e248e`, block 34503325; details and on-chain check in `docs/research/RESEARCH.md`, 2026-12-12). Their stated floor at 2 gwei is 40 PROS, so we are 5 PROS above it. Condition: `maxFeePerGas <= 2 gwei` (SDK sends 1 gwei). `gasket status` confirms 45 locked, epoch 1, buckets 1/2 at 0.02 unspent.
+
+**Preflight bug found and fixed (2026-12-12).** The gas step failed on every RPC (Alchemy too) with an empty revert. Cause: `eth_estimateGas` with a payer but no `gas` makes the node run `willPay` with the block gas limit, so the sponsor refuses (our 300k cap) and the node reports an empty revert. The organiser's ChallengeSponsor fails the same way without a gas limit and passes with one. Fix: preflight now sends `gas` at the payer's own cap (Gasket `config`/call rule, or `maxGasLimitPerTx`, else 200k) plus the real fee, and clamps the +20% buffer to that cap. New `packages/sdk/test/preflight.test.ts` (4 tests). `pnpm check`: 75 contract, 32 SDK, 33 CLI, 7 voucher-service.
+
+Live results after the fix (free, read-only): `preflight --from $A` passes every step: estimate 167,867 gas with the payer, limit 201,441, funding **eligible** (the payer-included estimate only passes above the water level), "would be sponsored". `gasket verify` dry run: all 12 steps predicted as expected, in **sponsored 0x53 mode** (no longer the direct-call fallback). `.env` holds the developer's challenge wallets (A `0x99d6…78A7`, B `0x0509…b14a`, C `0x378F…4ee4`; B shows 0.01 remaining on ChallengeSponsor). An Alchemy Atlantic RPC is set in `PHAROS_RPC_URL`.
+
+**Next (needs the developer's yes, spends live quota):** `pnpm gasket verify --broadcast --control` (or `--broadcast` first, then `--control` alone), read `reports/run-*/steps.json` for errors, then `pnpm gasket evidence`, commit the evidence, and update the README links. Optional: tighten the CLI water-level estimate with the organiser's 40 PROS at 2 gwei (G = 20M); `verify` still prints "unknown" for funding because it does not use the estimate.
+
+Previous update: 2026-12-11. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). The repo is public and pushed at https://github.com/Investorquab/gasket (through commit 062bd66); `evidence/` is not committed yet, and recent doc edits are uncommitted.
 
 ### Changed 2026-12-11 (this session): Atlantic sponsor-policy compliance (Track 1 funding)
 
@@ -18,7 +30,7 @@ The organiser reviewed `GasketSponsor.sol` for Track 1 vault funding and put it 
 - **x402 gas station added:** `packages/voucher-service` lets a zero-PHRS agent pay a little USDC over x402 (EIP-3009) for an EOA-signed Gasket voucher, then send its own sponsored tx. Off-chain, never touches `willPay`; runs locally (no private-server dependency, which the reproducibility rubric requires). 7 offline tests (x402 verification + the handler). README, landing page (FAQ) and repo layout updated.
 - **README + landing feature pass:** surfaced every feature so a judge sees it all from the README alone: a policy-compliance section, the `bump-epoch` / `set-epoch` tools, an x402 gas-station section, and an SDK `sendSponsored` integration snippet. **Corrected the stale live-sponsor address** in the README header from the superseded `0x56fd…bc63` to the redeployed `0x7cc3…4817` (+ counter `0xc749…971c`). Landing-page FAQ gained compliance and tooling entries.
 
-**Needs the developer:** send the prepared reply to `code@pharos.xyz` with the new address (below) before Wed 2026-12-16 23:59 UTC+8; the organiser then funds the vault. The old live sponsor `0x56fd…bc63` is superseded.
+**Done 2026-12-12:** the reply was sent and the organiser funded the vault (45 PROS, see the 2026-12-12 entry above). The old live sponsor `0x56fd…bc63` is superseded.
 
 **Redeployed 2026-12-11 (compliant GasketSponsor is live).** After the developer topped up the deployer to 0.054 PHRS, `pnpm gasket deploy --broadcast` deployed:
 - **GasketSponsor `0x7cc3fcc82c8ff8d12af274970d85a70a27864817`** (deploy tx `0x6527b3ef7c41bed58647e5ca16ca69ffe77484d1dcc0c9638e7e3da86914aff0`)
