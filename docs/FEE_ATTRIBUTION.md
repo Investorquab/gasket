@@ -88,16 +88,22 @@ Reading it:
 
 ## The live A, B and C run
 
-For Gasket's own sponsor, `gasket verify --broadcast` then `gasket evidence` produce a per-transaction
-attribution table in `evidence/run-*/SUBMISSION_PROOF.md`: for each case, the sender's balance change (with
-other block txs removed), the receipt, the fee, who paid, the sponsor event (`Sponsored` / `Refused` /
-`Struck`), and the bucket's remaining budget before and after. That run also carries the payer reconciliation
-for Gasket's sponsor and the clean Account B control. The table is generated from on-chain reads, so it is
-reproduced by re-running the commands against the committed receipts.
+The final run on 2026-12-12 (`gasket verify --broadcast --control`, then `gasket evidence`) is committed as
+[`evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md`](../evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md).
+For each step it shows the receipt, the fee, who paid, the sender's balance change from gas, the sponsor events
+(`Sponsored`, `Refused`, `Struck`, `Acknowledged`), the A and B bucket budgets before and after, and the payer's
+locked balance before and after the block, reconciled against the sponsor-paid fees.
 
-Account B's reserved quota is read (`remainingBudgetWei`) before and after every step and shown to be
-unchanged except by B's own one clean control transaction. That, not the shared vault balance, is the evidence
-that B's quota stayed intact.
+| Result | Value |
+| --- | --- |
+| Sponsored transactions on our sponsor (B1, B2a, B2d, CTL1) | each reconciled to the wei: the locked balance fell by exactly the settled fee, and the sender's gas change was 0 |
+| Refused transactions (A1, A2, A3a, A3b, B2c) | included with status 0, paid by the sender; our sponsor's locked balance did not move (drop 0) |
+| Our sponsor over the whole run | 45 to 44.999604885 PHRS |
+| The official B control (CTL2, ChallengeSponsor) | fee 0.000034266 PHRS, ChallengeSponsor's locked balance fell by exactly that |
+
+Account B's quotas are read before and after every step. B's bucket on our sponsor moved only at CTL1, B's own
+clean call (0.02 to 0.01982396). B's `remainingBudgetWei` on ChallengeSponsor moved only at CTL2, the official
+control (0.01 to 0.009946523). That, not the shared vault balance, is the evidence that B's quota stayed intact.
 
 ## What this does not claim
 
@@ -105,6 +111,6 @@ that B's quota stayed intact.
   sender side reports the tx as ambiguous rather than guess.
 - The public Atlantic RPC does not always serve historical state. When `lockedBalanceOf` at block `n-1` cannot
   be read, the payer reconciliation is skipped and said to be skipped; the sender side and the events still
-  stand. The final evidence run uses an archive RPC (ZAN or Alchemy) so the reconciliation is available.
+  stand. The final evidence run used a dedicated Alchemy RPC, and the reconciliation was available for every step.
 - A `maxPriorityFeePerGas` above zero would change the settled price. Gasket's own 0x53 txs send tip 0 and
   `maxFeePerGas` at the base fee, as real Atlantic 0x53 txs do, so `effectiveGasPrice` equals the base fee.

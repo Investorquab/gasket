@@ -15,7 +15,7 @@ import {MockSponsorRegistry} from "./MockSponsorRegistry.sol";
 ///      willPay never sees the request (the live error came back even for requests willPay would refuse).
 ///   1. willPay is called AS THE SENDER (msg.sender == ctx.sender), as on Atlantic.
 ///   2. If willPay returns false (or reverts), the target never runs and the sponsor pays nothing.
-///      On Atlantic an included rejection may charge the SENDER; `rejectedSenderFee` models that.
+///      On Atlantic an included rejection may charge the SENDER; `rejectedSenderFee` is reserved for that and not charged yet.
 ///   3. If willPay returns true, the target runs. Writes made inside willPay persist even if the target
 ///      reverts, because they happen in a separate call frame (exactly the documented Pharos behaviour).
 ///   4. The sponsor pays gasUsed * gasPrice from its locked registry balance, success or revert.

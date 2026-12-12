@@ -5,7 +5,16 @@
 **Track:** 1, Custom willPay Policy Contract (with tooling that also serves Tracks 2 and 3).
 **Why the name:** a gasket seals a joint so nothing leaks. Gasket seals a sponsor so gas only flows to calls it meant to pay for.
 
-Status: specification, 2026-12-07. Facts about the protocol come from the starter kit and from read-only checks on Atlantic (`ideas-research.md`, "Day-1 spike results").
+Status: the original specification, written 2026-12-07 before the build. Facts about the protocol come from the starter kit and from read-only checks on Atlantic ([`research/RESEARCH.md`](research/RESEARCH.md), "Day-1 spike results").
+
+> **This is the plan, kept for the record.** For what was actually built and how to use it, read the [README](../README.md), [`POLICY_GUIDE.md`](POLICY_GUIDE.md) and [`REVIEWER.md`](REVIEWER.md). The main differences from this plan:
+>
+> - **The B control** runs on the organisers' ChallengeSponsor (`ReferenceApp.run(1)`), not on TargetedSponsor: the challenge changed in Step 2 (2026-12-10).
+> - **Time is counted in epochs**, bumped by the owner or a keeper, not in seconds: Atlantic's sponsor policy forbids clock reads in `willPay` (2026-12-11). For the same reason vouchers are EOA-signed only and the global cap is sharded.
+> - **Boundary C (the shared last slot)** was not run live: the organisers confirmed there is no shared race-pool sponsor and that it is optional. It is proven offline in `contracts/test/GasketRace.t.sol`.
+> - **`verify` does not deploy or write evidence itself:** `gasket deploy`, `gasket verify --broadcast` and `gasket evidence` are separate steps.
+> - **Not built:** the agent loop example and the status page. The x402 voucher service was built (`packages/voucher-service`).
+> - **The final live run** passed 12 of 12 steps on 2026-12-12: [`SUBMISSION_PROOF.md`](../evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md).
 
 ---
 
@@ -62,9 +71,9 @@ One sponsor contract that runs a **pipeline of rules**. Each rule is a small, se
 Also part of the contract:
 
 - **`previewWillPay(ctx)`**, a view that returns `(approved, reasonCode, reserved)` without writing anything.
-- **Reason codes** shared by the contract, SDK and CLI (for example `E_TARGET`, `E_GAS_CAP`, `E_BUCKET_EMPTY`, `E_VOUCHER_SIGNER`, `E_STRIKES`, `E_BREAKER`).
+- **Reason codes** shared by the contract, SDK and CLI (for example `TARGET_NOT_ALLOWED`, `GAS_LIMIT_TOO_HIGH`, `BUCKET_EMPTY`, `VOUCHER_INVALID`, `STRIKED_OUT`, `GLOBAL_CAP`).
 - **`GasketAware` modifier** for target contracts: one line (`sponsorAck`) that clears the pending mark on success. Targets that don't use it simply run without R7.
-- **Funding helpers:** `fundAndLock()` via `registry.lockFor(this)`, `requestWithdraw` / `claimWithdraw`.
+- **Funding helpers:** `fund()` via `registry.lockFor(this)`, `requestWithdraw` / `claimWithdraw`.
 
 **Documented behaviour, not bugs:** a revert after approval still costs quota, and a sender calling `willPay` directly can only use their own bucket. Both are shown in tests and in the write-up, labelled "expected protocol behaviour", as the challenge asks.
 
@@ -92,11 +101,11 @@ It lets a policy author test every case for free:
 | `gasket deploy` | deploys `GasketSponsor` from the config and prints the address and settings |
 | `gasket fund <amount>` | locks PHRS for the sponsor in the registry |
 | `gasket status` | locked balance, period, global spend, each bucket's remaining, strikes, breaker state |
-| `gasket check-account <addr>` | activation (by preflight, not just nonce), bucket, strikes, last decision |
-| `gasket preflight <tx>` | four checks before signing: the target simulates without reverting; `willPay` approves (eth_call from the sender, costs nothing); gas sized including the `willPay` overhead; the upfront reservation fits the bucket. Prints the reason code if refused. |
-| `gasket send <tx>` | preflight, sign a `0x53` locally (key from `.env`, never printed), broadcast, wait, attribute the fee |
+| `gasket check-account <addr>` | bucket, remaining budget and strikes |
+| `gasket preflight [args] [flags]` | four checks before signing: the target simulates without reverting; `willPay` approves (eth_call from the sender, costs nothing); gas sized including the `willPay` overhead; the upfront reservation fits the bucket. Prints the reason code if refused. |
+| `gasket send [args] [flags]` | preflight, sign a `0x53` locally (key from `.env`, never printed), broadcast, wait, attribute the fee |
 | `gasket voucher issue` | signs an EIP-712 voucher (for testing; production uses the service in 4.4) |
-| `gasket verify [--broadcast]` | runs boundary A, B and C plus the Account B control; the default is a dry run that prints predicted outcomes |
+| `gasket verify [--broadcast] [--control]` | runs boundaries A and B plus the Account B controls (`--control` adds the official one); the default is a dry run that prints predicted outcomes |
 | `gasket attribute <txHash>` | who paid: tx type, `gasUsed × effectiveGasPrice`, sender balance change, sponsor events, bucket before and after |
 | `gasket evidence` | writes `evidence/` (snapshots, receipts, attribution tables, explorer links), scans for leaked keys, writes `SUBMISSION_PROOF.md` |
 
@@ -127,10 +136,10 @@ Apps and agents import it. The CLI is a thin layer on top.
 
 ### 5.1 Sponsor owner: from zero to a protected sponsor
 
-1. `npm i -g gasket` (or clone), then `gasket init`.
+1. Clone the repo, `pnpm install`, then `pnpm gasket init`.
 2. Edit `gasket.config.json`: allowed calls, gas and fee caps, buckets per account or group, rate limits, voucher signer, breaker floor.
 3. `forge test`: SponsorSim runs the boundary suite and invariants against this config, offline and free.
-4. `gasket deploy`, then `gasket fund 5` (locks 5 PHRS in the registry).
+4. `gasket deploy`, then `gasket fund <PHRS>`. Real `0x53` needs the sponsor above its water level, about 40 PHRS at a 2 gwei cap.
 5. Optional: add `sponsorAck` to the target contract to enable revert strikes.
 6. Give users access: assign buckets, publish a Merkle list, or run the voucher service.
 7. Watch it: `gasket status`, or the status page.
@@ -153,7 +162,7 @@ Apps and agents import it. The CLI is a thin layer on top.
 
 ### 5.4 Reviewer: reproduce everything
 
-1. `git clone`, `npm ci`, `forge test`: the suite is green offline, with no keys needed.
+1. `git clone`, `pnpm install`, `pnpm check`: the suite is green offline, with no keys needed.
 2. `gasket verify`: a dry run prints what will happen in each boundary case.
 3. Put fresh A, B and C keys in `.env` (never on the command line).
 4. `gasket verify --broadcast`: deploys a fresh Gasket sponsor (own quota, so the shared pool isn't used), runs boundary A, B and C, sends the Account B control, and writes `evidence/`.
@@ -171,9 +180,9 @@ Apps and agents import it. The CLI is a thin layer on top.
 
 | Case | Attempt | Expected | Evidence |
 | --- | --- | --- | --- |
-| A1 | C puts A's voucher or identity in `payerData` | refused (`E_VOUCHER_SIGNER` / sender mismatch); A's and B's buckets unchanged | receipt or rejection, bucket reads before and after |
-| A2 | A changes the target or selector | refused (`E_TARGET`) | same |
-| A3 | A sends a non-zero value / a gas limit over the cap | refused (`E_VALUE` / `E_GAS_CAP`) | same |
+| A1 | C puts A's voucher or identity in `payerData` | refused (`VOUCHER_INVALID` / `WRONG_CALLER` / `NO_BUCKET`); A's and B's buckets unchanged | receipt or rejection, bucket reads before and after |
+| A2 | A changes the target or selector | refused (`TARGET_NOT_ALLOWED`) | same |
+| A3 | A sends a non-zero value / a gas limit over the cap | refused (`VALUE_NOT_ALLOWED` / `GAS_LIMIT_TOO_HIGH`) | same |
 | B1 | A's sponsored call reverts (the app given `0`) | approved, quota charged, payer pays: **expected protocol behaviour**; with R7, the next request shows a strike | receipt `status 0`, `gasUsed × effectiveGasPrice`, sponsor event, bucket delta |
 | B2 | sponsored calls, direct self-paid `willPay` calls and refusals interleaved | each fee attributed to the right payer; a direct call only touches the caller's own bucket; B untouched | per-tx attribution table: sender balance, receipt, sponsor events |
 | C | two requests race for the last slot on the micro-pool | at most one approved | two receipts with their in-block order |
@@ -183,17 +192,7 @@ The fee-attribution write-up never relies on the shared vault balance alone. It 
 
 ## 7. What's in the repository
 
-```
-contracts/        GasketSponsor.sol, rules/R1..R8, GasketAware.sol, interfaces (ISponsor 8-field)
-test/             SponsorSim.sol, SponsorBoundarySuite.sol, per-rule tests, invariants
-packages/sdk/     preflight, sendSponsored, attribute, status, reason codes
-packages/cli/     gasket commands
-services/voucher/ voucher signing service (+ optional x402 mode)
-examples/         gasless counter (Gasket-aware), agent loop, status page
-evidence/         snapshots, receipts, attribution tables from the live run
-docs/             README, POLICY_GUIDE.md, FEE_ATTRIBUTION.md, REVIEWER.md
-audit.md, LICENSE
-```
+The planned layout changed during the build. The real one is in the README's [Repository layout](../README.md#repository-layout).
 
 ## 8. How Gasket compares to what already exists
 

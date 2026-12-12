@@ -18,7 +18,7 @@ Before any of that, the Pharos node itself checks two things about the sponsor (
   "policy": {
     "periodSeconds": 86400,
     "maxGasLimit": 300000,
-    "maxFeePerGasGwei": "1",
+    "maxFeePerGasGwei": "2",
     "maxCallsPerWindow": 20,
     "windowSeconds": 3600,
     "cooldownSeconds": 10,
@@ -68,7 +68,7 @@ The sponsor reserves `gasLimit x maxFeePerGas` from the sender's bucket when it 
 
 Measured on Atlantic (2026-12-08): `increment(uint256)` through the sponsor estimates at about 178,000 gas, 214,000 with the usual 20% headroom. A 200,000 cap refused honest calls; 300,000 leaves room. Sponsored transactions pay the base fee, 1 gwei.
 
-**Keep `maxFeePerGasGwei` at the base fee.** It is also the registry cap, and the node's water level grows with it (next section). A 20 gwei cap needs twenty times the locked funds of a 1 gwei cap.
+**Keep `maxFeePerGasGwei` low: 2 gwei is the default and what the organisers recommend.** It is also the registry cap, and the node's water level grows with it (next section): a 20 gwei cap needs ten times the locked funds of a 2 gwei cap. 2 gwei is twice the base fee, which leaves headroom if the base fee rises without raising the water level much.
 
 ## Funding the sponsor
 
@@ -79,10 +79,10 @@ Two node checks run before `willPay` is ever called. If either fails, every requ
 | gas price cap | the transaction's `maxFeePerGas` must be at or below `maxGasPriceOf(sponsor)` in the SponsorRegistry | errcode 165, `TX_SPONSOR_GASPRICE_TOO_HIGH` |
 | water level | the locked balance must be at least `W = M x G x P` (M = max transactions per block, 1,000 on Atlantic; G = max gas per transaction; P = the gas price cap), and no withdrawal may be pending | errcode 164, `TX_SPONSOR_BELOW_WATER_LEVEL` |
 
-Atlantic does not publish G. Our measurements put it between 10.8 million and 50 million, so at a 1 gwei cap **the water level is between about 11 and 50 PHRS**. `gasket status` and `gasket preflight` compute the range and tell you which side of it the sponsor is on; a successful gas estimate with the sponsor proves it is above. See [`research/RESEARCH.md`](research/RESEARCH.md) for the measurements.
+Atlantic does not publish G. Our measurements put it between 10.8 million and 50 million, so at the default 2 gwei cap **the water level is between about 21.6 and 100 PHRS**. The organisers have stated the floor for a 2 gwei cap: **40 PHRS** (so G = 20 million), and they locked 45 for our sponsor. `gasket status` and `gasket preflight` compute the range and judge a balance inside it by that figure; a successful gas estimate with the sponsor proves it is above. See [`research/RESEARCH.md`](research/RESEARCH.md) for the measurements.
 
 ```bash
-pnpm gasket fund 20 --broadcast
+pnpm gasket fund 45 --broadcast
 ```
 
 ```bash
@@ -101,7 +101,7 @@ A bucket is a budget per period, shared by the accounts assigned to it. Every ap
 | `buckets[].budgetPhrs` | budget per period, in PHRS |
 | `buckets[].accounts` | the accounts that draw from it |
 | `policy.periodSeconds` | kept for config compatibility; the active period is the owner-bumped **epoch** (advance it with `bumpEpoch`), because `willPay` reads no block clock |
-| `defaultBucket` | the bucket for accounts not listed anywhere; **0 means strangers get nothing** (`NO_BUCKET`) |
+| `defaultBucket` | the bucket for accounts not listed anywhere; **0 means strangers get nothing** (`NO_BUCKET`). A non-zero default is a shared pool for everyone else: our live sponsor uses one as a capped trial bucket for reviewers, and it carries audit finding F-1 (anyone can use it up for the epoch) |
 
 When a bucket cannot cover the next reservation the sponsor refuses with `BUCKET_EMPTY`. One bucket per user isolates users from each other; one bucket for a group lets them share. An account can only ever spend its own bucket: another account, or the account itself calling `willPay` directly, cannot reach someone else's.
 
@@ -143,7 +143,7 @@ On Pharos the sponsor pays even when an approved call reverts. Strikes stop payi
 | Field | Meaning |
 | --- | --- |
 | `policy.maxStrikes` | after this many unacknowledged approvals, the account is refused with `STRIKED_OUT` (0 turns strikes off) |
-| `policy.strikeCooldown` | how long the account waits before its strikes reset |
+| `policy.strikeCooldown` | how many **epochs** a struck-out account waits before its strikes reset (the epoch only moves when the owner or a keeper bumps it, see [`EPOCH_KEEPER.md`](EPOCH_KEEPER.md)) |
 | `ackTargets` | the target contracts allowed to acknowledge success |
 
 How it works: a target contract inherits `GasketAware` and marks its sponsored functions with the `sponsorAck` modifier. When such a call succeeds, the target tells the sponsor; when it reverts, the acknowledgement never happens and the account's next request counts a strike. Targets that are not GasketAware still work, but calls to them never earn or clear strikes. A direct `willPay` call by the account (approved, but with no target call after it) also counts, because nothing acknowledges it.

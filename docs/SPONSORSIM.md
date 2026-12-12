@@ -19,7 +19,7 @@ SponsorSim (`contracts/test/sim/SponsorSim.sol`) runs a Pharos sponsored transac
 - **Effective gas price** is `maxFeePerGas`. On Atlantic it is the block's effective price, usually lower.
 - **Same-block ordering** is the order of calls in the test. Two "concurrent" requests run one after the other, which is what the protocol does inside a block.
 - **Rejected-but-included transactions** may charge the sender on Atlantic. SponsorSim records the rejection but does not charge the sender (`rejectedSenderFee` is a placeholder for that).
-- **Fields:** the context follows the protocol spec's order (`nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas`), checked against the live FaucetSponsor (RESEARCH.md). The simulator settles at `maxFeePerGas`, not `min(maxFeePerGas, baseFee + maxPriorityFeePerGas)`.
+- **Fields:** the context follows the protocol spec's order (`nonce, gasLimit, maxFeePerGas, effectivePriorityFeePerGas`), checked against the live FaucetSponsor (RESEARCH.md). The simulator settles at `maxFeePerGas`, not `min(maxFeePerGas, baseFee + maxPriorityFeePerGas)`.
 
 ## Using it for your own sponsor
 
@@ -29,9 +29,19 @@ SponsorSim (`contracts/test/sim/SponsorSim.sol`) runs a Pharos sponsored transac
 
 See `contracts/test/GasketBoundary.t.sol` for a complete example (Gasket in open and voucher mode).
 
-## Calibration (to do)
+## Calibration against the live run
 
-After the live run, compare SponsorSim's predictions (approved or refused, reason, reservation) with the live receipts and publish the match rate in `evidence/`. See `docs/STATUS.md`.
+The final Atlantic run (2026-12-12, [`SUBMISSION_PROOF.md`](../evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md)) covers the same cases as the boundary suite.
+
+| What | SponsorSim vs Atlantic |
+| --- | --- |
+| Decision and reason code (A0 `WRONG_CALLER`, A1/B2c `NO_BUCKET`, A2 `TARGET_NOT_ALLOWED`, A3a `GAS_LIMIT_TOO_HIGH`, A3b `VALUE_NOT_ALLOWED`, B1 approved-then-reverted, B2 approvals, B control) | the same in every case |
+| Which bucket is charged, and that B's is untouched | the same in every case |
+| Reservation (`gasLimit * maxFeePerGas`) | exact by construction |
+| Settled fee | lower in SponsorSim, by design: it leaves out intrinsic, calldata and `willPay` gas (live sponsored `increment(1)` settled 80,354 to 116,218 gas at 1 gwei) |
+| A refused `0x53` charging the sender | not modelled (see above); on Atlantic the refusals were included with status 0 and paid by the sender |
+
+A numeric fee calibration (a per-call gas offset fitted to live receipts) is not done.
 
 ## Node check: the payer's gas price cap (added 2026-12-08)
 
