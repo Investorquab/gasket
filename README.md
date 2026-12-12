@@ -13,7 +13,7 @@ Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `
 | Atlantic policy | `willPay` reads no block clock, makes no external calls and writes no shared hot slot: the three published sponsor-policy rules, mapped to code and proven in [`docs/POLICY_COMPLIANCE.md`](docs/POLICY_COMPLIANCE.md) |
 | Live on Atlantic | policy-compliant sponsor [`0x7cc3…4817`](https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817), counter [`0xc749…971c`](https://atlantic.pharosscan.xyz/address/0xc749c173a07104e4fc632fd8e71d6b104fa6971c) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)). The organiser reviewed the code and locked 45 PROS for it (Track 1 vault funding) |
 | Live proof | [all 12 steps passed on Atlantic (10 boundary cases, 2 B controls)](evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md) as real sponsored `0x53` transactions (2026-12-12), plus the official B control on ChallengeSponsor: [`0x4d84…05fc`](https://atlantic.pharosscan.xyz/tx/0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc) |
-| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 32 SDK tests, 34 CLI tests, 7 voucher-service tests: `pnpm check` |
+| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 33 SDK tests, 34 CLI tests, 7 voucher-service tests: `pnpm check` |
 | Tooling | TypeScript SDK, the `gasket` CLI (deploy, configure, fund, bump-epoch, preflight, send, attribute, verify, evidence), SponsorSim offline test harness, and an x402 gas station |
 | Protocol findings | 6 Atlantic behaviours checked on-chain and recorded with sources in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) |
 
@@ -330,7 +330,7 @@ docs/
 ## Limitations
 
 - **The water level.** A self-deployed sponsor needs a locked balance above its water level before Atlantic routes any `0x53` to it: the organiser puts it at 40 PROS for our 2 gwei cap, and they locked 45 for us. A sponsor without Track 1 funding can still be tested, but only through direct `willPay` calls.
-- **G is not published.** The water level formula's G (max gas per transaction) is not exposed by Atlantic's chain config; Gasket shows the level as a measured range and lets a successful gas estimate settle it.
+- **G is not published.** The water level formula's G (max gas per transaction) is not exposed by Atlantic's chain config. Gasket shows the level as a measured range, judges a balance inside it by the organiser's stated floor (40 PROS at 2 gwei, so G = 20M), and lets a successful gas estimate with the payer override that.
 - **R7 needs cooperating targets.** Strikes rely on the target calling `ack` through `GasketAware`. The ack is best-effort: if it runs out of gas the call still succeeds but the account gets a strike it did not earn.
 - **Browser wallets** very likely cannot sign `0x53` (an unconfirmed assumption): apps use a session key or a backend.
 - **SponsorSim** settles at `maxFeePerGas` and leaves out intrinsic and calldata gas, so its fees are lower than live fees.

@@ -282,15 +282,21 @@
         </div>
         <div class="span-6 start-7 proof-stack">
           <div class="card card--open">
-            <p class="proof-fact">73<small>contract tests, all green: rule tests with fuzzing, 4 invariants, and a 5-test security suite.</small></p>
+            <p class="proof-fact">12 of 12<small>live steps passed on Atlantic, most as real sponsored 0x53 transactions: six refusals with their reason codes, an approved call that reverted and charged only A, and the official B control on ChallengeSponsor.</small></p>
+            <p class="t-small muted" style="margin:18px 0 6px">Proof pack and B control</p>
+            <p class="tx"><a href="https://github.com/Investorquab/gasket/blob/main/evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md">SUBMISSION_PROOF.md</a></p>
+            <p class="tx"><a href="https://atlantic.pharosscan.xyz/tx/0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc">0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc</a></p>
+          </div>
+          <div class="card card--open">
+            <p class="proof-fact">75<small>contract tests, all green: rule tests with fuzzing, 4 invariants, the race boundary, a 5-test security suite and a policy-compliance proof.</small></p>
           </div>
           <div class="card card--open">
             <p class="proof-fact">7<small>internal audit findings, none critical or high. Two fixed in code, the rest documented.</small></p>
           </div>
           <div class="card card--open">
-            <p class="proof-fact">0.000083316 PHRS<small>settled by a real FaucetSponsor transaction, reconciled to the wei. The sender paid no gas; the sponsor's locked balance fell by exactly the fee.</small></p>
+            <p class="proof-fact">0.000116218 PHRS<small>settled by our own sponsor for B's clean call, reconciled to the wei. Every sponsored transaction in the run reconciled; every refusal left the sponsor's balance untouched.</small></p>
             <p class="t-small muted" style="margin:18px 0 6px">Reference transaction on Atlantic</p>
-            <p class="tx"><a href="https://atlantic.pharosscan.xyz/tx/0xbda4b33ba8567899b6599f51f5f7a1d5f100490c0f689e3859ea84fdfbcce2fe">0xbda4b33ba8567899b6599f51f5f7a1d5f100490c0f689e3859ea84fdfbcce2fe</a></p>
+            <p class="tx"><a href="https://atlantic.pharosscan.xyz/tx/0x95752b6b3030e8941de05b68ad6d395a21993d485e933970fcb3d6e4cd69b7cf">0x95752b6b3030e8941de05b68ad6d395a21993d485e933970fcb3d6e4cd69b7cf</a></p>
             <span class="proof-addr">
               <p class="t-small muted">Deployed contracts on Atlantic</p>
               <p class="tx"><a href="https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817">Sponsor 0x7cc3&hellip;4817</a></p>
