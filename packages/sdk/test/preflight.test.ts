@@ -12,13 +12,13 @@ const DATA = "0x7cf5dab000000000000000000000000000000000000000000000000000000000
  * A client shaped like Atlantic on 2026-12-12: eth_estimateGas with a payer reverts empty unless it carries a
  * gas limit the sponsor accepts (the node otherwise runs willPay with the block gas limit).
  */
-function fake(o: { gasketCap?: bigint; ruleCap?: bigint; kitCap?: bigint; estimate?: bigint }) {
+function fake(o: { gasketCap?: bigint; ruleCap?: bigint; kitCap?: bigint; estimate?: bigint; nonce?: number; balance?: bigint }) {
   const estimates: Record<string, string>[] = [];
   const client = {
     getChainId: async () => 688689,
-    getTransactionCount: async () => 11,
+    getTransactionCount: async () => o.nonce ?? 11,
     getBlock: async () => ({ baseFeePerGas: 10n ** 9n }),
-    getBalance: async () => 0n,
+    getBalance: async () => o.balance ?? 0n,
     request: async ({ method, params }: { method: string; params: unknown[] }) => {
       if (method === "eth_call") return "0x";
       if (method === "eth_estimateGas") {
@@ -69,6 +69,16 @@ describe("preflight gas step", () => {
     expect(pf.estimatedGas).toBe(164_401n);
     expect(pf.gasLimit).toBe(197_282n); // +20%, rounded up
     expect(pf.steps.find((s) => s.name === "gas")?.status).toBe("pass");
+  });
+
+  it("fails a sender that does not exist on-chain yet (no nonce, no balance: errcode 80004)", async () => {
+    const pf = await preflight(fake({ gasketCap: 300_000n, nonce: 0, balance: 0n }).client, { sender: SENDER, to: TARGET, data: DATA, payer: PAYER });
+    const acct = pf.steps.find((s) => s.name === "account");
+    expect(acct?.status).toBe("fail");
+    expect(acct?.detail).toContain("80004");
+    expect(pf.ok).toBe(false);
+    const funded = await preflight(fake({ gasketCap: 300_000n, nonce: 0, balance: 1n }).client, { sender: SENDER, to: TARGET, data: DATA, payer: PAYER });
+    expect(funded.steps.find((s) => s.name === "account")?.status).toBe("pass");
   });
 
   it("clamps the +20% buffer to the payer's cap", async () => {

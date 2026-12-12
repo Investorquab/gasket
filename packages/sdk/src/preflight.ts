@@ -188,15 +188,26 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   const payerData = input.payerData ?? "0x";
   const chainId = BigInt(await client.getChainId());
 
-  // 1. account
+  // 1. account. The node refuses a 0x53 from an address that does not exist in state yet: errcode 80004,
+  // INVALID_ACCOUNT_ADDRESS (a brand-new wallet, checked live 2026-12-12; nothing is charged). eth_estimateGas
+  // does not catch it, so check here: no nonce and no balance means the address has never been touched.
   const nonce = BigInt(await client.getTransactionCount({ address: input.sender, blockTag: "pending" }));
-  steps.push({
-    name: "account",
-    status: "pass",
-    detail:
-      `pending nonce ${nonce}. Activation is not inferred from the nonce (a nonce-0 sender was sponsored on ` +
-      `Atlantic); the sponsor check below is what decides.`,
-  });
+  const senderBalance = nonce === 0n ? await client.getBalance({ address: input.sender }) : undefined;
+  if (nonce === 0n && senderBalance === 0n) {
+    steps.push({
+      name: "account",
+      status: "fail",
+      detail:
+        "the sender has no transactions and no balance, so it does not exist on-chain yet: the node would refuse " +
+        "it (errcode 80004, INVALID_ACCOUNT_ADDRESS). Fund it once (a faucet transfer) and try again.",
+    });
+  } else {
+    steps.push({
+      name: "account",
+      status: "pass",
+      detail: `pending nonce ${nonce}${senderBalance !== undefined ? `, balance ${senderBalance} wei` : ""}: the account exists on-chain`,
+    });
+  }
 
   // Sponsored txs on Atlantic pay the base fee (1 gwei), while eth_gasPrice suggests 10 gwei. The node refuses a
   // 0x53 priced above its sponsor cap (TX_SPONSOR_GASPRICE_TOO_HIGH, seen 2026-12-08), and real sponsored txs

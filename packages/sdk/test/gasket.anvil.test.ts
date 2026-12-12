@@ -95,6 +95,12 @@ describe.skipIf(!hasAnvil())("SDK against GasketSponsor on anvil", () => {
     await write(sponsor, owner, "assignBucket", [[alice.address], 1]);
     await write(sponsor, owner, "setVoucherSigner", [signer.address]);
     await write(sponsor, owner, "fund", [], parseEther("10"));
+    // On Atlantic a sender must exist on-chain before it can be sponsored (errcode 80004 otherwise), so the test
+    // users get a small balance, as a real user gets a faucet drip.
+    for (const who of [alice, carol]) {
+      const hash = await wallet.sendTransaction({ to: who.address, value: parseEther("0.001") });
+      await pub.waitForTransactionReceipt({ hash });
+    }
   }, 60_000);
 
   afterAll(() => {
