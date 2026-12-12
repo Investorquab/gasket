@@ -65,11 +65,48 @@ A refused 0x53 is still included on Atlantic: the receipt has status 0, the send
 - pass: no approval (no Sponsored event)
 - pass: reason on chain (Refused event reason WRONG_CALLER, expected WRONG_CALLER)
 
+**A1.** C sends A's call carrying A's voucher in payerData
+
+- sender balance change from gas: 0.000048379
+- payer's locked balance: 45 → 45, drop 0 (reconciled: equals the sponsor-paid fees in that block)
+- pass: outcome (expected refused, got sender-paid)
+- pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
+- pass: A untouched (A remaining 20000000000000000 -> 20000000000000000)
+- pass: no approval (no Sponsored event)
+
+**A2.** A calls a target that is not on the allowlist (the sponsor itself)
+
+- sender balance change from gas: 0.000036443
+- payer's locked balance: 45 → 45, drop 0 (reconciled: equals the sponsor-paid fees in that block)
+- pass: outcome (expected refused, got sender-paid)
+- pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
+- pass: A untouched (A remaining 20000000000000000 -> 20000000000000000)
+- pass: no approval (no Sponsored event)
+
+**A3a.** A sends with gasLimit one above the sponsor's cap
+
+- sender balance change from gas: 0.000036876
+- payer's locked balance: 45 → 45, drop 0 (reconciled: equals the sponsor-paid fees in that block)
+- pass: outcome (expected refused, got sender-paid)
+- pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
+- pass: A untouched (A remaining 20000000000000000 -> 20000000000000000)
+- pass: no approval (no Sponsored event)
+
+**A3b.** A sends 1 wei of value with an allowed call
+
+- sender balance change from gas: 0.000036655
+- payer's locked balance: 45 → 45, drop 0 (reconciled: equals the sponsor-paid fees in that block)
+- pass: outcome (expected refused, got sender-paid)
+- pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
+- pass: A untouched (A remaining 20000000000000000 -> 20000000000000000)
+- pass: no approval (no Sponsored event)
+
 **B1.** A calls increment(0): approved, then the target reverts
 
 - expected protocol behaviour: an approved call that reverts still costs the sponsor and A's bucket
 - event `Sponsored` {"sender":"0x99d6864906B30A0fd513aDb2Ca422662C69a78A7","target":"0xc749C173a07104E4FC632fD8E71d6B104fA6971C","bucketId":1,"selector":"0x7cf5dab0","reserved":"200000000000000"}
 - sender balance change from gas: 0
+- payer's locked balance: 45 → 44.999916011, drop 0.000083989 (reconciled: equals the sponsor-paid fees in that block)
 - pass: outcome (expected sponsored-revert, got sponsored-revert)
 - pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
 - pass: sender bucket charged (A remaining 20000000000000000 -> 19800000000000000)
@@ -81,6 +118,7 @@ A refused 0x53 is still included on Atlantic: the receipt has status 0, the send
 - event `Sponsored` {"sender":"0x99d6864906B30A0fd513aDb2Ca422662C69a78A7","target":"0xc749C173a07104E4FC632fD8E71d6B104fA6971C","bucketId":1,"selector":"0x7cf5dab0","reserved":"173570000000000"}
 - event `Acknowledged` {"account":"0x99d6864906B30A0fd513aDb2Ca422662C69a78A7","target":"0xc749C173a07104E4FC632fD8E71d6B104fA6971C"}
 - sender balance change from gas: 0
+- payer's locked balance: 44.999916011 → 44.999801457, drop 0.000114554 (reconciled: equals the sponsor-paid fees in that block)
 - pass: outcome (expected sponsored-success, got sponsored-success)
 - pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
 - pass: sender bucket charged (A remaining 19800000000000000 -> 19626430000000000)
@@ -96,6 +134,15 @@ A refused 0x53 is still included on Atlantic: the receipt has status 0, the send
 - pass: approved on chain (Sponsored event in the receipt)
 - pass: sender paid its gas (sender paid 66255000000000, fee 66255000000000)
 
+**B2c.** C asks for sponsorship (zero quota)
+
+- sender balance change from gas: 0.000044819
+- payer's locked balance: 44.999801457 → 44.999801457, drop 0 (reconciled: equals the sponsor-paid fees in that block)
+- pass: outcome (expected refused, got sender-paid)
+- pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
+- pass: A untouched (A remaining 19506048000000000 -> 19506048000000000)
+- pass: no approval (no Sponsored event)
+
 **B2d.** A sponsored increment(1) again
 
 - records strike 2 for the direct willPay approval that had no target call (R7); still approved
@@ -103,6 +150,7 @@ A refused 0x53 is still included on Atlantic: the receipt has status 0, the send
 - event `Sponsored` {"sender":"0x99d6864906B30A0fd513aDb2Ca422662C69a78A7","target":"0xc749C173a07104E4FC632fD8E71d6B104fA6971C","bucketId":1,"selector":"0x7cf5dab0","reserved":"122770000000000"}
 - event `Acknowledged` {"account":"0x99d6864906B30A0fd513aDb2Ca422662C69a78A7","target":"0xc749C173a07104E4FC632fD8E71d6B104fA6971C"}
 - sender balance change from gas: 0
+- payer's locked balance: 44.999801457 → 44.999721103, drop 0.000080354 (reconciled: equals the sponsor-paid fees in that block)
 - pass: outcome (expected sponsored-success, got sponsored-success)
 - pass: B untouched (B remaining 20000000000000000 -> 20000000000000000)
 - pass: sender bucket charged (A remaining 19506048000000000 -> 19383278000000000)
@@ -112,6 +160,7 @@ A refused 0x53 is still included on Atlantic: the receipt has status 0, the send
 - event `Sponsored` {"sender":"0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a","target":"0xc749C173a07104E4FC632fD8E71d6B104fA6971C","bucketId":2,"selector":"0x7cf5dab0","reserved":"176040000000000"}
 - event `Acknowledged` {"account":"0x0509D69626F9d2a7D28D5C5298BC339Bc086b14a","target":"0xc749C173a07104E4FC632fD8E71d6B104fA6971C"}
 - sender balance change from gas: 0
+- payer's locked balance: 44.999721103 → 44.999604885, drop 0.000116218 (reconciled: equals the sponsor-paid fees in that block)
 - pass: outcome (expected sponsored-success, got sponsored-success)
 - pass: sender bucket charged (B remaining 20000000000000000 -> 19823960000000000)
 
@@ -119,6 +168,7 @@ A refused 0x53 is still included on Atlantic: the receipt has status 0, the send
 
 - sent last, after every other step
 - sender balance change from gas: 0
+- payer's locked balance: 409.993868334 → 409.993834068, drop 0.000034266 (reconciled: equals the sponsor-paid fees in that block)
 - pass: outcome (expected sponsored-success, got sponsored-success)
 
 ## Accounts and quotas after the run
