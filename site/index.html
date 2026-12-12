@@ -74,6 +74,8 @@
   /* let the hero terminal show all its lines (no fade over the result) */
   .hero__win .ui-term__screen { height: auto; }
   .hero__win .ui-term__track { -webkit-mask: none; mask: none; }
+ /* the live run's reason codes are wider than the kit's numbers: give that column one width so the results line up */
+ .hero__win .ui-term__n { min-width: 19ch; }
   .proof-fact { font: 500 clamp(28px,3vw,40px)/1.05 var(--font-display); letter-spacing: -.03em; }
   .proof-fact small { display:block; font: 400 15px/1.5 var(--font-text); color: var(--p-muted); letter-spacing: 0; margin-top: 8px; }
   .proof-stack { display: flex; flex-direction: column; gap: var(--s-4); }
@@ -144,16 +146,17 @@
           </div>
           <div class="ui-term__screen" data-term-screen>
             <div class="ui-term__track" data-term-track>
-              <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/<span class="ui-term__up">gasket/</span>cli</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>gasket verify --broadcast</span></div>
-              <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>4 of 4 checks</span></div>
-              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">A0  C spoofs A</span><span class="ui-term__n">WRONG_CALLER</span><span class="ui-term__t">refused</span></div>
-              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">A2  target off the allowlist</span><span class="ui-term__n">TARGET_NOT_ALLOWED</span><span class="ui-term__t">refused</span></div>
-              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">A3a gas over the cap</span><span class="ui-term__n">GAS_LIMIT_TOO_HIGH</span><span class="ui-term__t">refused</span></div>
-              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">B   clean control</span><span class="ui-term__n">sponsored</span><span class="ui-term__t">success</span></div>
+              <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/<span class="ui-term__up">gasket/</span>cli</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>gasket verify --broadcast --control</span></div>
+              <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>12 of 12 steps</span></div>
+              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">A0  fake sender</span><span class="ui-term__n">WRONG_CALLER</span><span class="ui-term__t">pass</span></div>
+              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">A2  unlisted target</span><span class="ui-term__n">TARGET_NOT_ALLOWED</span><span class="ui-term__t">pass</span></div>
+              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">A3a gas over cap</span><span class="ui-term__n">GAS_LIMIT_TOO_HIGH</span><span class="ui-term__t">pass</span></div>
+              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">B1  approved, reverts</span><span class="ui-term__n">A charged</span><span class="ui-term__t">pass</span></div>
+              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">CTL2 B control</span><span class="ui-term__n">sponsored</span><span class="ui-term__t">pass</span></div>
               <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
-              <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Boundaries</span><span class="ui-term__val">4 passed</span><span class="ui-term__dim">(4)</span></div>
-              <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Account B quota</span><span class="ui-term__val">untouched</span><span class="ui-term__dim"></span></div>
-              <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>All checks passed</b><span class="ui-term__dim">on Atlantic</span></div>
+              <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Steps</span><span class="ui-term__val">12 passed</span><span class="ui-term__dim">(12)</span></div>
+              <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">B bucket</span><span class="ui-term__val">untouched</span><span class="ui-term__dim"></span></div>
+              <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>All steps passed</b><span class="ui-term__dim">on Atlantic, 2026-12-12</span></div>
               <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~/<span class="ui-term__up">gasket/</span>cli</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
             </div>
           </div>
@@ -260,7 +263,7 @@
         </article>
         <article class="card card--open span-4 ship-card">
           <h3>Epoch keeper</h3>
-          <p>bump-epoch and set-epoch roll the rate-limit window forward, so each account's call limit resets on your schedule.</p>
+          <p>bump-epoch and set-epoch move the sponsor's clock: budgets, rate windows, cooldowns, strike cool-off and voucher expiry all roll on your schedule.</p>
         </article>
         <article class="card card--open span-4 ship-card">
           <h3>Policy compliance</h3>
@@ -319,6 +322,7 @@
         <div class="faq__item"><h3>Does it meet Pharos's sponsor policy?</h3><p>Yes. willPay reads no block clock, makes no external calls and writes no shared storage slot, the three rules Pharos requires for a fundable sponsor. A linter and a dedicated test prove it; the repo maps each rule to the code.</p></div>
         <div class="faq__item"><h3>What ships with it?</h3><p>The sponsor contract, a TypeScript SDK and the gasket CLI (deploy, configure, fund, preflight, send, attribute, verify, evidence), SponsorSim for offline tests, fee attribution, and an x402 gas station. All MIT-licensed.</p></div>
         <div class="faq__item"><h3>Which network does it run on?</h3><p>Pharos Atlantic testnet, chain 688689. The contract, SDK and CLI are verified against real Atlantic transactions.</p></div>
+        <div class="faq__item"><h3>Can I try the live sponsor with my own wallet?</h3><p>Yes. Our sponsor on Atlantic is funded and keeps a shared trial bucket for any account without its own: put a fresh key in .env, run gasket preflight, then gasket send. The bucket is capped and refilled each epoch; the steps are in docs/REVIEWER.md.</p></div>
         <div class="faq__item"><h3>Can I test my policy without spending quota?</h3><p>Yes. SponsorSim replays Pharos's reserve-and-settle model offline, so every rule and boundary is proven in a normal test run before any transaction is sent.</p></div>
       </div>
     </div>
