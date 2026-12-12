@@ -194,7 +194,7 @@ export function renderProof(before: Snap, steps: Step[], after: Snap): string {
     lines.push("");
   }
 
-  const notes = steps.filter((s) => s.note || s.error || s.checks.some((c) => !c.pass) || s.attribution?.sponsorEvents.length);
+  const notes = steps.filter((s) => s.note || s.error || s.checks.some((c) => !c.pass) || s.attribution?.sponsorEvents.length || s.attribution?.payerCheck);
   if (notes.length) {
     lines.push("## Step details", "");
     for (const s of notes) {
@@ -203,6 +203,13 @@ export function renderProof(before: Snap, steps: Step[], after: Snap): string {
       if (s.error) lines.push(`- node said: \`${s.error.split("\n")[0]}\``);
       for (const e of s.attribution?.sponsorEvents ?? []) lines.push(`- event \`${e.name}\` ${JSON.stringify(e.args)}`);
       if (s.attribution?.senderGasDelta !== undefined) lines.push(`- sender balance change from gas: ${ph(s.attribution.senderGasDelta)}`);
+      const pc = s.attribution?.payerCheck;
+      if (pc) {
+        lines.push(
+          `- payer's locked balance: ${ph(pc.lockedBefore)} → ${ph(pc.lockedAfter)}, drop ${ph(pc.drop)} ` +
+            `(${pc.reconciled ? "reconciled: equals the sponsor-paid fees in that block" : "NOT reconciled"})`,
+        );
+      }
       for (const c of s.checks) lines.push(`- ${c.pass ? "pass" : "FAIL"}: ${c.name} (${c.detail})`);
       lines.push("");
     }

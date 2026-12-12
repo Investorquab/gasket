@@ -130,5 +130,6 @@ describe("renderProof", () => {
     expect(out).toContain("status success, block 115, paid by sponsor, fee 0.000034266");
     expect(out).toContain("`remainingBudgetWei` on ChallengeSponsor: 0.01 at block 100 → 0.009946523 at block 120");
     expect(out).toContain("(drop 0.000034266, exactly this transaction's fee)");
+    expect(out).toContain("- payer's locked balance: 409 → 408.999965734, drop 0.000034266 (reconciled: equals the sponsor-paid fees in that block)");
   });
 });
