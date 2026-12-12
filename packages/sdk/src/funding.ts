@@ -10,15 +10,19 @@
  *   M = max transactions per block, read live from the ChainConfig contract (consensus.max_block_txs_size);
  *   P = the payer's gas price cap in the SponsorRegistry (maxGasPriceOf);
  *   G = max gas per transaction. Atlantic's ChainConfig does not expose it. Our own measurements bound it:
- *       10.8M < G <= 50M (docs/research/RESEARCH.md, "the water level scales"). So W is reported as a range,
- *       and the verdict is "unknown" when the locked balance falls inside it. The gas estimate is then the test.
+ *       10.8M < G <= 50M (docs/research/RESEARCH.md, "the water level scales"). So W is reported as a range.
+ *       Inside the range, the verdict uses the organiser's stated figure (40 PROS at a 2 gwei cap with M = 1000,
+ *       so G = 20M; RESEARCH.md, 2026-12-12). It is their number, not a published formula, so a passing gas
+ *       estimate with the payer still overrides it (see preflight).
  */
-import { type Address, type PublicClient, parseAbi } from "viem";
+import { type Address, type PublicClient, formatEther, parseAbi } from "viem";
 import { registryAbi } from "./abi.js";
 
 export const CHAIN_CONFIG = "0x3100000000000000000000000000000000000000" as Address;
 /** Measured bounds for G (max gas per transaction) on Atlantic, 2026-12-08. Assumption until published. */
 export const G_BOUNDS = { low: 10_800_000n, high: 50_000_000n } as const;
+/** G implied by the organiser's stated floor (40 PROS at 2 gwei, M = 1000), 2026-12-12. Inside G_BOUNDS. */
+export const G_STATED = 20_000_000n;
 
 const chainConfigAbi = parseAbi(["function getConfigs() view returns ((string key, string value)[])"]);
 
@@ -30,6 +34,10 @@ export interface Funding {
   /** W for the low and high bound of G. */
   waterLevelLow?: bigint;
   waterLevelHigh?: bigint;
+  /** W for G_STATED: the level the verdict uses inside the measured range. */
+  waterLevelStated?: bigint;
+  /** True when the locked balance is inside the measured range, so the verdict rests on the stated figure. */
+  inRange?: boolean;
   pendingWithdrawal: bigint;
   verdict: "eligible" | "below-water-level" | "unknown" | "withdrawal-pending" | "no-gas-price-cap";
   detail: string;
@@ -45,7 +53,7 @@ export async function readMaxBlockTxs(client: PublicClient): Promise<bigint | un
   }
 }
 
-const phrs = (wei: bigint) => `${Number(wei) / 1e18} PHRS`;
+const phrs = (wei: bigint) => `${formatEther(wei)} PHRS`;
 
 export async function sponsorFunding(client: PublicClient, payer: Address, registry: Address): Promise<Funding> {
   const [locked, maxGasPrice, withdrawal, maxBlockTxs] = await Promise.all([
@@ -68,12 +76,16 @@ export async function sponsorFunding(client: PublicClient, payer: Address, regis
   const waterLevelLow = maxBlockTxs * G_BOUNDS.low * maxGasPrice;
   const waterLevelHigh = maxBlockTxs * G_BOUNDS.high * maxGasPrice;
   const range = `water level M x G x P = ${maxBlockTxs} x G x ${maxGasPrice} wei, between ${phrs(waterLevelLow)} and ${phrs(waterLevelHigh)} (G measured between 10.8M and 50M)`;
-  const verdict = locked >= waterLevelHigh ? "eligible" : locked < waterLevelLow ? "below-water-level" : "unknown";
-  const said =
-    verdict === "eligible"
+  const waterLevelStated = maxBlockTxs * G_STATED * maxGasPrice;
+  const inRange = locked >= waterLevelLow && locked < waterLevelHigh;
+  const verdict = locked >= waterLevelHigh ? "eligible" : locked < waterLevelLow ? "below-water-level" : locked >= waterLevelStated ? "eligible" : "below-water-level";
+  const stated = `the organiser's stated level ${phrs(waterLevelStated)} (G = 20M)`;
+  const said = !inRange
+    ? verdict === "eligible"
       ? "above it"
-      : verdict === "below-water-level"
-        ? "below it: the node refuses every request (errcode 164). Lock more PHRS or lower the gas price cap"
-        : "inside the range: the gas estimate decides";
-  return { ...base, waterLevelLow, waterLevelHigh, verdict, detail: `locked ${phrs(locked)}, ${range}: ${said}` };
+      : "below it: the node refuses every request (errcode 164). Lock more PHRS or lower the gas price cap"
+    : verdict === "eligible"
+      ? `inside the range, at or above ${stated}`
+      : `inside the range, below ${stated}: very likely refused (errcode 164); a passing gas estimate with this payer overrides this`;
+  return { ...base, waterLevelLow, waterLevelHigh, waterLevelStated, inRange, verdict, detail: `locked ${phrs(locked)}, ${range}: ${said}` };
 }

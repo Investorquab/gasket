@@ -605,7 +605,7 @@ export async function verify(ctx: Ctx, flags: Flags) {
   // Mode: real 0x53s when the sponsor can be used; otherwise direct willPay calls, which still record each
   // refusal reason on-chain. --direct and --sponsored force a mode.
   const funding = await sponsorFunding(ctx.pub, ctx.sponsor(), ctx.cfg.registry);
-  const direct = flags.direct ? true : flags.sponsored ? false : funding.verdict !== "eligible" && funding.verdict !== "unknown";
+  const direct = flags.direct ? true : flags.sponsored ? false : funding.verdict !== "eligible" && funding.verdict !== "unknown" && !funding.inRange;
   const plan = buildPlan({
     accessMode: ctx.cfg.accessMode,
     defaultBucket: ctx.cfg.defaultBucket,

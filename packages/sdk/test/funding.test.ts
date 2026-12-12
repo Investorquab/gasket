@@ -28,7 +28,20 @@ describe("sponsorFunding", () => {
     const f = await sponsorFunding(fake({ locked: 20n * phrs, cap: gwei }), PAYER, REG);
     expect(f.waterLevelLow).toBe(1000n * G_BOUNDS.low * gwei); // 10.8 PHRS
     expect(f.waterLevelHigh).toBe(1000n * G_BOUNDS.high * gwei); // 50 PHRS
-    expect(f.verdict).toBe("unknown");
+    expect(f.waterLevelStated).toBe(1000n * 20_000_000n * gwei); // 20 PHRS
+    expect(f.verdict).toBe("eligible"); // exactly at the stated level
+  });
+
+  it("decides inside the measured range by the organiser's stated level (G = 20M)", async () => {
+    // Our live sponsor: 45 PHRS locked at a 2 gwei cap; stated level 1000 x 20M x 2 gwei = 40 PHRS.
+    const ok = await sponsorFunding(fake({ locked: 45n * phrs, cap: 2n * gwei }), PAYER, REG);
+    expect(ok.waterLevelStated).toBe(40n * phrs);
+    expect(ok.inRange).toBe(true);
+    expect(ok.verdict).toBe("eligible");
+    expect(ok.detail).toContain("at or above the organiser's stated level 40 PHRS");
+    const low = await sponsorFunding(fake({ locked: 30n * phrs, cap: 2n * gwei }), PAYER, REG);
+    expect(low.verdict).toBe("below-water-level");
+    expect(low.detail).toContain("a passing gas estimate with this payer overrides this");
   });
 
   it("is eligible above the high bound and below the water level under the low bound", async () => {

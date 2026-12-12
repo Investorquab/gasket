@@ -282,7 +282,7 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   try {
     funding = await sponsorFunding(client, input.payer, registry);
     // Inside the computed range, a successful gas estimate with this payer proves it is above its water level.
-    if (funding.verdict === "unknown" && estimatedGas !== undefined) {
+    if (estimatedGas !== undefined && (funding.verdict === "unknown" || (funding.verdict === "below-water-level" && funding.inRange))) {
       funding = { ...funding, verdict: "eligible", detail: `${funding.detail.replace(/: inside the range.*$/, "")}: eligible (the gas estimate with this payer passed)` };
     }
     const status = funding.verdict === "eligible" ? "pass" : funding.verdict === "unknown" ? "skip" : "fail";
