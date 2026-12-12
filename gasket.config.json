@@ -35,9 +35,14 @@
       "accounts": [
         "$B"
       ]
+    },
+    {
+      "id": 3,
+      "budgetPhrs": "0.05",
+      "accounts": []
     }
   ],
-  "defaultBucket": 0,
+  "defaultBucket": 3,
   "accessMode": "OPEN",
   "ackTargets": [
     "counter"
