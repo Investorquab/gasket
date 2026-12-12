@@ -269,9 +269,11 @@ pnpm gasket attribute <txHash>
 Requirements: Node 22, pnpm 11, Foundry 1.10 (solc 0.8.24 is fetched by Foundry).
 
 ```bash
-git clone https://github.com/Investorquab/gasket.git
+git clone --recurse-submodules https://github.com/Investorquab/gasket.git
 cd gasket
 ```
+
+The Solidity libraries (OpenZeppelin Contracts v5.4.0 and forge-std) are git submodules pinned to exact commits. If you cloned without `--recurse-submodules`, run `git submodule update --init` first.
 
 ```bash
 pnpm install

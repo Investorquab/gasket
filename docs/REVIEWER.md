@@ -10,7 +10,7 @@ Landing page: https://gasket-demo.vercel.app. Our own final run: [`evidence/run-
 
 A self-deployed sponsor only takes real `0x53` transactions once it holds about 40 PHRS (its "water level", below), which a faucet cannot give you. So our live sponsor [`0x7cc3…4817`](https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817), funded by the organisers, has a **shared trial bucket** (bucket 3, 0.05 PHRS): any account without a bucket of its own falls into it. You can send real sponsored transactions from a fresh wallet; it never pays for gas.
 
-1. `pnpm install`, then put a fresh key in `.env` as `PRIVATE_KEY_A` (the repo's `gasket.config.json` already points at our sponsor and counter). **The wallet must exist on-chain first:** fund it once from the Atlantic faucet (any amount). A never-used address is refused by the node with errcode 80004 (`INVALID_ACCOUNT_ADDRESS`, checked live on 2026-12-12; nothing is charged), and `preflight` now fails the `account` step for it. The organisers describe an activated account as one that has made a transaction; if a funded address is still refused with 80004, send one ordinary transaction from it (for example 0 PHRS to itself) and retry.
+1. Clone with `git clone --recurse-submodules https://github.com/Investorquab/gasket.git` (or run `git submodule update --init` in an existing clone), `pnpm install`, then put a fresh key in `.env` as `PRIVATE_KEY_A` (the repo's `gasket.config.json` already points at our sponsor and counter). **The wallet must exist on-chain first:** fund it once from the Atlantic faucet (any amount). A never-used address is refused by the node with errcode 80004 (`INVALID_ACCOUNT_ADDRESS`, checked live on 2026-12-12; nothing is charged), and `preflight` now fails the `account` step for it. The organisers describe an activated account as one that has made a transaction; if a funded address is still refused with 80004, send one ordinary transaction from it (for example 0 PHRS to itself) and retry.
 2. Free checks, nothing sent:
 
 ```bash
@@ -55,6 +55,10 @@ Limits of this path: the trial bucket is shared, so anyone can use it up (audit 
 Why the two modes: the Pharos node refuses every `0x53` for a sponsor whose locked balance is below its water level (`TX_SPONSOR_BELOW_WATER_LEVEL`), and that level is far above faucet amounts. A direct `willPay` call is an ordinary transaction, so it works at any funding level and still records the sponsor's decision and reason on-chain. `gasket verify` picks the mode for you and says which one it picked.
 
 ## 1. Build and test
+
+```bash
+git submodule update --init
+```
 
 ```bash
 pnpm install
