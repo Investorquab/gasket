@@ -13,7 +13,7 @@ reasoning and deployment guidance. Failures are kept in the table below.
 | Commit audited | the commit that adds this file (base `062bd66`); fixes in the same change set |
 | Contracts | `GasketSponsor.sol`, `GasketTypes.sol`, `GasketAware.sol`, `examples/GaslessCounter.sol`. Live sponsor on Atlantic `0x7cc3fcc82c8ff8d12af274970d85a70a27864817` (policy-compliant redeploy, 2026-12-11; not attacked). The earlier rehearsal sponsor `0x56fd…bc63` is retired |
 | Toolchain | Foundry 1.10, solc 0.8.24 (evm cancun), Node 22, pnpm 11 |
-| Tests | 75 contract tests (incl. 4 invariants, the 5 `test/security/GasketAudit.t.sol` and the 2 `test/security/GasketPolicy.t.sol`), 34 SDK, 34 CLI, 7 voucher-service; all green (2026-12-12) |
+| Tests | 75 contract tests (incl. 4 invariants, the 5 `test/security/GasketAudit.t.sol` and the 2 `test/security/GasketPolicy.t.sol`), 35 SDK, 34 CLI, 7 voucher-service; all green (2026-12-12) |
 | Method | secret sweep (tree + 49 commits of history); recon read (identity, money, external trust); one in-session fresh-eyes subagent; every reported item re-verified against the code; forge PoCs for confirmed behaviours |
 
 ## Summary

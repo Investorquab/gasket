@@ -14,7 +14,7 @@ Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `
 | Live on Atlantic | policy-compliant sponsor [`0x7cc3…4817`](https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817), counter [`0xc749…971c`](https://atlantic.pharosscan.xyz/address/0xc749c173a07104e4fc632fd8e71d6b104fa6971c) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)). The organiser reviewed the code and locked 45 PHRS for it (Track 1 vault funding) |
 | Live proof | [all 12 steps passed on Atlantic (10 boundary cases, 2 B controls)](evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md) as real sponsored `0x53` transactions (2026-12-12), plus the official B control on ChallengeSponsor: [`0x4d84…05fc`](https://atlantic.pharosscan.xyz/tx/0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc) |
 | Try it | send a real sponsored transaction from a fresh wallet through our funded sponsor's shared trial bucket: [Try the live sponsor](#try-the-live-sponsor) |
-| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 34 SDK tests, 34 CLI tests, 7 voucher-service tests: `pnpm check` |
+| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 35 SDK tests, 34 CLI tests, 7 voucher-service tests: `pnpm check` |
 | Tooling | TypeScript SDK, the `gasket` CLI (deploy, configure, fund, bump-epoch, preflight, send, attribute, verify, evidence), SponsorSim offline test harness, and an x402 gas station |
 | Protocol findings | 6 Atlantic behaviours checked on-chain and recorded with sources in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) |
 
@@ -248,7 +248,7 @@ flowchart LR
 
 Reviewers rerun entries with fresh accounts, but a sponsor only takes real `0x53` transactions once it holds about 40 PHRS (its water level), far more than a faucet gives. Our live sponsor is funded by the organisers, so it keeps a **shared trial bucket** (bucket 3, 0.05 PHRS): any account without a bucket of its own falls into it.
 
-Put a fresh key in `.env` as `PRIVATE_KEY_A` (the repo's `gasket.config.json` already points at the live sponsor), then:
+Put a fresh key in `.env` as `PRIVATE_KEY_A` (the repo's `gasket.config.json` already points at the live sponsor) and fund that address once from the Atlantic faucet: the node refuses an address that has never been used (errcode 80004), even when the sponsor pays. Then:
 
 ```bash
 pnpm gasket preflight --from '$A'
