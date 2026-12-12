@@ -170,12 +170,14 @@ export function buildContext(args: {
   } as const;
 }
 
-function revertText(e: unknown): string {
+export function revertText(e: unknown): string {
   if (e instanceof BaseError) {
     const r = e.walk((x) => x instanceof ContractFunctionRevertedError);
     if (r instanceof ContractFunctionRevertedError) return r.reason ?? r.shortMessage;
-    // Pharos node errors ("errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL") are only in `details`.
-    return /errmsg/.test(e.details ?? "") ? e.details : e.shortMessage;
+    // Pharos node errors ("errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL") are only in `details`, and so is
+    // a raw-RPC revert ("execution reverted: ..."), which viem's shortMessage reduces to "RPC Request failed.".
+    if (/errmsg|revert/i.test(e.details ?? "")) return e.details;
+    return e.shortMessage;
   }
   return String(e);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PublicClient } from "viem";
-import { ESTIMATE_GAS_FALLBACK, payerGasCap, preflight } from "../src/preflight.js";
+import { BaseError } from "viem";
+import { ESTIMATE_GAS_FALLBACK, payerGasCap, preflight, revertText } from "../src/preflight.js";
 
 const SENDER = "0x00000000000000000000000000000000000000a1";
 const TARGET = "0x00000000000000000000000000000000000000c1";
@@ -75,5 +76,15 @@ describe("preflight gas step", () => {
     const pf = await preflight(client, { sender: SENDER, to: TARGET, data: DATA, payer: PAYER });
     expect(pf.gasLimit).toBe(180_000n);
     expect(pf.steps.find((s) => s.name === "gas")?.detail).toContain("clamped");
+  });
+});
+
+describe("revertText", () => {
+  it("shows the node's revert or errmsg from details instead of a generic RPC failure", () => {
+    const e = new BaseError("RPC Request failed.", { details: "execution reverted: increment: zero" });
+    expect(revertText(e)).toBe("execution reverted: increment: zero");
+    const w = new BaseError("RPC Request failed.", { details: "errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL" });
+    expect(revertText(w)).toContain("TX_SPONSOR_BELOW_WATER_LEVEL");
+    expect(revertText(new BaseError("RPC Request failed.", { details: "timeout" }))).toBe("RPC Request failed.");
   });
 });
