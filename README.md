@@ -339,5 +339,4 @@ docs/
 
 - The `0x53` envelope format follows the challenge starter kit (`code-tsao/pharos-sponsored-tx-challenge-starter-kit`, Apache-2.0) and the protocol spec ([`PharosNetwork/pharos-proposal`](https://github.com/PharosNetwork/pharos-proposal)).
 - Libraries: [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) v5.4.0 (MIT), [forge-std](https://github.com/foundry-rs/forge-std) (MIT/Apache-2.0), [viem](https://github.com/wevm/viem) (MIT), [vitest](https://github.com/vitest-dev/vitest) (MIT).
-- How AI was used: [`AI_USAGE.md`](AI_USAGE.md).
 - Licence: [MIT](LICENSE).

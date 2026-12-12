@@ -119,7 +119,7 @@ Expected: 75 contract tests, 28 SDK tests (5 run against anvil, skipped if anvil
 
 ### 2. Docs and submission
 
-Done (2026-12-08): `README.md` (rewritten), `docs/POLICY_GUIDE.md`, `docs/REVIEWER.md`, `AI_USAGE.md`. Links checked, no em dashes, numbers from `private/evidence/pnpm-check-2026-12-08.txt`.
+Done (2026-12-08): `README.md` (rewritten), `docs/POLICY_GUIDE.md`, `docs/REVIEWER.md`. Links checked, no em dashes, numbers from `private/evidence/pnpm-check-2026-12-08.txt`.
 
 Still to do:
 - README: add the final evidence links after the live run.

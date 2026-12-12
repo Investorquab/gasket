@@ -192,7 +192,7 @@ services/voucher/ voucher signing service (+ optional x402 mode)
 examples/         gasless counter (Gasket-aware), agent loop, status page
 evidence/         snapshots, receipts, attribution tables from the live run
 docs/             README, POLICY_GUIDE.md, FEE_ATTRIBUTION.md, REVIEWER.md
-audit.md, AI_USAGE.md, LICENSE
+audit.md, LICENSE
 ```
 
 ## 8. How Gasket compares to what already exists

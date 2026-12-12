@@ -28,7 +28,7 @@ Toolchain used so far: Foundry 1.10, solc 0.8.24 (evm cancun), Node 22, pnpm 11.
 
 1. **Update `docs/STATUS.md` before you stop**, even mid-task: what you did, what is half-done, the exact next step.
 2. **Tests before commits.** `forge test` must be green before every commit. Add a test with every behaviour change; rule tests assert the exact `Reason` code.
-3. **One idea per commit**, imperative subject, the why in the body. End commit messages with the co-author line the session requires; never put a model name elsewhere in the repo (AI use is described only in `AI_USAGE.md`).
+3. **One idea per commit**, imperative subject, the why in the body. End commit messages with the co-author line the session requires; never put a model name elsewhere in the repo.
 4. **Secrets never enter the repo.** Keys only in a local `.env` (git-ignored); never print them, never pass them on the command line. `private/` is git-ignored and holds anything personal.
 5. **Facts need sources.** Anything about Pharos behaviour must point to `docs/research/RESEARCH.md` (day-1 checks) or a new, recorded check. Label guesses as assumptions.
 6. **Never push, deploy or send a live transaction without the developer's explicit yes.** Live tests spend fixed, non-refundable challenge quota: Account B is reserved for the clean control transaction and must not be used for probes.
