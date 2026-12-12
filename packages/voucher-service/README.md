@@ -2,6 +2,8 @@
 
 An **x402 gas station** for Gasket: an agent pays a little USDC over [x402](https://www.x402.org/) and gets back an EOA-signed Gasket voucher it can spend on a sponsored (0x53) transaction. A zero-PHRS agent can buy its own sponsorship.
 
+Part of [Gasket](../../README.md). Landing page: https://gasket-demo.vercel.app
+
 This is the off-chain half of Gasket's R5 vouchers. It never touches `willPay`, so it does not affect the on-chain sponsor policy: the voucher it issues is an ordinary EOA-signed Gasket voucher.
 
 ## Why it is built this way
@@ -69,4 +71,4 @@ Keys are read from the environment only, never committed.
 
 ## Tested
 
-`pnpm --filter @gasket/voucher-service test` runs the offline core: x402 pricing and the 402 body, the X-PAYMENT round trip, EIP-3009 verification (recipient, amount, expiry, signature), and the full handler (quote, verify, settle, issue a signed voucher; refuse and never settle on short payment).
+`pnpm --filter @gasket/voucher-service test` (7 tests) runs the offline core: x402 pricing and the 402 body, the X-PAYMENT round trip, EIP-3009 verification (recipient, amount, expiry, signature), and the full handler (quote, verify, settle, issue a signed voucher; refuse and never settle on short payment).
