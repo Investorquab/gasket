@@ -19,7 +19,9 @@ Live results after the fix (free, read-only): `preflight --from $A` passes every
 - `gasket evidence` fixed before committing the pack: it said "Official TargetedSponsor ... B's target unknown" (pre-Step-2 wording), had no ChallengeSponsor quota movement for the control, and did not say where refusal reasons come from. New sections "How the refusals are proven" and "Official B control"; new CLI test (34 CLI tests).
 - The 2026-12-08 rehearsal pack (`evidence/run-2026-12-08T01-54-12-278Z`, throwaway wallets) stays uncommitted.
 
-**Next:** README: link the final proof pack and the control tx (load the repo-standards skill first). Push needs the developer's yes. Then submit the form (https://forms.gle/MZh3wVj4VYKg8qb36) before Sat 2026-12-19 23:59 UTC+8. Optional: tighten the water-level estimate with the organiser's 40 PROS at 2 gwei (G = 20M).
+**Done 2026-12-12:** README links the proof pack, the control tx and a results table; RESEARCH records the 6th finding (estimate needs `gas` with a payer). Pushed through `db7de8d`.
+
+**Next:** the developer submits the form (https://forms.gle/MZh3wVj4VYKg8qb36) before Sat 2026-12-19 23:59 UTC+8. Optional: tighten the water-level estimate with the organiser's 40 PROS at 2 gwei (G = 20M).
 
 Previous update: 2026-12-11. **Step 2 opened (see `docs/research/RESEARCH.md`, 2026-12-10): the challenge model changed.** The B control is now `ReferenceApp.run(1)` paid by the shared **ChallengeSponsor** (`0xfa21…431B`), not `sponsoredTarget(B)` on TargetedSponsor. A/B/C now carry quotas on ChallengeSponsor (A 0.02, B 0.01, C 0 PROS). Token is **PROS** (code still says PHRS in places, cosmetic). **Submissions close Sat 2026-12-19 23:59 UTC+8 (15:59 UTC); email requests (Track 1 funding, BYO wallets, allowlist) to `code@pharos.xyz` by Wed 2026-12-16 23:59 UTC+8.** A rehearsal sponsor is deployed on Atlantic from throwaway wallets (see "Live state"). The repo is public and pushed at https://github.com/Investorquab/gasket (through commit 062bd66); `evidence/` is not committed yet, and recent doc edits are uncommitted.
 
