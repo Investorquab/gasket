@@ -11,10 +11,11 @@ Built for the **Build Gasless on Pharos** developer challenge, Track 1 (custom `
 | Landing page | https://gasket-demo.vercel.app |
 | Contract | [`GasketSponsor`](contracts/src/GasketSponsor.sol): 9 composable rules, reason codes, config kept in step with the SponsorRegistry |
 | Atlantic policy | `willPay` reads no block clock, makes no external calls and writes no shared hot slot: the three published sponsor-policy rules, mapped to code and proven in [`docs/POLICY_COMPLIANCE.md`](docs/POLICY_COMPLIANCE.md) |
-| Live on Atlantic | policy-compliant sponsor [`0x7cc3…4817`](https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817), counter [`0xc749…971c`](https://atlantic.pharosscan.xyz/address/0xc749c173a07104e4fc632fd8e71d6b104fa6971c) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)). Vault funding is pending the organiser's review |
-| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 28 SDK tests, 32 CLI tests, 7 voucher-service tests: `pnpm check` |
+| Live on Atlantic | policy-compliant sponsor [`0x7cc3…4817`](https://atlantic.pharosscan.xyz/address/0x7cc3fcc82c8ff8d12af274970d85a70a27864817), counter [`0xc749…971c`](https://atlantic.pharosscan.xyz/address/0xc749c173a07104e4fc632fd8e71d6b104fa6971c) (record: [`contracts/deployments/688689.json`](contracts/deployments/688689.json)). The organiser reviewed the code and locked 45 PROS for it (Track 1 vault funding) |
+| Live proof | [all 12 steps passed on Atlantic (10 boundary cases, 2 B controls)](evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md) as real sponsored `0x53` transactions (2026-12-12), plus the official B control on ChallengeSponsor: [`0x4d84…05fc`](https://atlantic.pharosscan.xyz/tx/0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc) |
+| Tests | 75 contract tests (45 rule tests incl. fuzzing, 9 boundary cases x 2 access modes, 4 invariants, the race boundary, a 5-test security suite and a 2-test [policy-compliance](docs/POLICY_COMPLIANCE.md) proof), 32 SDK tests, 34 CLI tests, 7 voucher-service tests: `pnpm check` |
 | Tooling | TypeScript SDK, the `gasket` CLI (deploy, configure, fund, bump-epoch, preflight, send, attribute, verify, evidence), SponsorSim offline test harness, and an x402 gas station |
-| Protocol findings | 5 Atlantic behaviours checked on-chain and recorded with sources in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) |
+| Protocol findings | 6 Atlantic behaviours checked on-chain and recorded with sources in [`docs/research/RESEARCH.md`](docs/research/RESEARCH.md) |
 
 ## Contents
 
@@ -168,6 +169,16 @@ Every command that sends a transaction is a dry run unless `--broadcast` is give
 
 Account B never sends a forced or predicted-to-fail transaction, and the run stops before B if any earlier step failed. When the sponsor cannot take `0x53` (below the water level), `verify` switches to **direct mode**: the refusal cases become ordinary transactions calling `willPay`, whose receipts carry the `Refused` event and its reason code; cases that need a real `0x53` are left out and the run says so.
 
+**The final run on Atlantic** (2026-12-12, blocks 34519698 to 34520231, the assigned challenge wallets): every step passed and every result matched its free prediction. Full table, receipts and before/after budgets: [`SUBMISSION_PROOF.md`](evidence/run-2026-12-12T21-07-31-204Z/SUBMISSION_PROOF.md).
+
+| Result | Evidence |
+| --- | --- |
+| A1, A2, A3a, A3b and B2c were refused on-chain as real `0x53`: each was included with status 0, the sender paid its own gas, and no budget moved | receipts in the proof; reason codes from the preflight decision (the node refuses before `willPay` can log) |
+| A0 was refused with `WRONG_CALLER`, logged on-chain | the `Refused` event in its receipt |
+| B1: approved, then the target reverted, and only A's bucket was charged | the `Sponsored` event; A 0.02 → 0.0198, B unchanged |
+| B's bucket on our sponsor never moved during A's and C's steps | before/after reads on every step |
+| The official B control `ReferenceApp.run(1)`, paid by ChallengeSponsor, succeeded; B paid no gas | [`0x4d84…05fc`](https://atlantic.pharosscan.xyz/tx/0x4d84e9a6331d07de046a1572fb56c98b3b24fce85fb8bf13267753d2058405fc); B's `remainingBudgetWei` 0.01 → 0.009946523; ChallengeSponsor's locked balance fell by exactly the fee |
+
 ### The x402 gas station
 
 [`packages/voucher-service`](packages/voucher-service) lets an agent with no PHRS pay a little USDC over [x402](https://www.x402.org/) and receive an EOA-signed Gasket voucher, then send its own sponsored transaction. The payment is the x402 "exact" scheme over EIP-3009 USDC; the voucher it returns is an ordinary R5 voucher, so this never touches `willPay`. It runs locally (no hosted dependency, so a reviewer can reproduce it with fresh accounts), and its x402 verification and voucher issuance are unit-tested offline.
@@ -195,6 +206,7 @@ Each was checked on-chain and is recorded with its method in [`docs/research/RES
 | a sponsor needs a locked balance above its water level, `W = M x G x P` | below it, errcode 164 for every request (about 11 to 50 PHRS at a 1 gwei cap) | `status`, `preflight` and `verify` compute it and say so |
 | `eth_call` runs with base fee 0 unless a gas price is given | a sponsor charging by base fee approves in simulation what it may refuse for real | simulations pass the real fee |
 | a refused `0x53` can be included with status 0, paid by the sender | the receipt still names the payer | attribution flags it as `refusedIncluded` |
+| `eth_estimateGas` with a payer but no `gas` runs `willPay` at the block gas limit | any sponsor with a gas cap is refused and the estimate fails with an empty revert (ChallengeSponsor too) | preflight estimates at the payer's own gas cap |
 
 ## Architecture
 
@@ -317,7 +329,7 @@ docs/
 
 ## Limitations
 
-- **The water level.** A self-deployed sponsor needs roughly 11 to 50 PHRS locked (more at a higher gas-price cap) before Atlantic will route any `0x53` to it. The redeployed, policy-compliant sponsor holds 0 PHRS pending the organiser's Track 1 vault funding, so its live evidence so far comes from direct `willPay` calls; cases that need a real `0x53` (a sponsored revert, sponsored successes) run once the vault is funded.
+- **The water level.** A self-deployed sponsor needs a locked balance above its water level before Atlantic routes any `0x53` to it: the organiser puts it at 40 PROS for our 2 gwei cap, and they locked 45 for us. A sponsor without Track 1 funding can still be tested, but only through direct `willPay` calls.
 - **G is not published.** The water level formula's G (max gas per transaction) is not exposed by Atlantic's chain config; Gasket shows the level as a measured range and lets a successful gas estimate settle it.
 - **R7 needs cooperating targets.** Strikes rely on the target calling `ack` through `GasketAware`. The ack is best-effort: if it runs out of gas the call still succeeds but the account gets a strike it did not earn.
 - **Browser wallets** very likely cannot sign `0x53` (an unconfirmed assumption): apps use a session key or a backend.
