@@ -97,4 +97,38 @@ describe("renderProof", () => {
     expect(bad).toContain("some steps failed");
     expect(bad).toContain("**fail**");
   });
+  it("explains how each refusal is proven and shows the official B control with its quota movement", () => {
+    const CH = "0xfa219F1493D5ee63cEbC266327E40F0A299D431B";
+    const withOfficial = (block: string, remainingB: string) => ({
+      ...snap("t", block, "2000000000000000"),
+      official: { sponsor: CH, lockedBalance: "409000000000000000000", allowedTarget: "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983", remainingB },
+    });
+    const refused = (id: string, events: { name: string; args: Record<string, unknown> }[]) => ({
+      id, boundary: "A", title: "probe", account: "C", expected: "refused", expectedReason: id === "A0" ? "WRONG_CALLER" : "NO_BUCKET",
+      outcome: "sender-paid", txHash: TX, txUrl: `u/${TX}`,
+      attribution: { paidBy: "sender", fee: "40000000000000", status: "reverted", sponsorEvents: events },
+      checks: [], pass: true,
+    });
+    const ctl = {
+      id: "CTL2", boundary: "control", title: "B control", account: "B", expected: "sponsored-success", outcome: "sponsored-success",
+      txHash: TX, txUrl: `u/${TX}`,
+      attribution: {
+        paidBy: "sponsor", fee: "34266000000000", status: "success", blockNumber: "115", senderGasDelta: "0", sponsorEvents: [],
+        payerCheck: { lockedBefore: "409000000000000000000", lockedAfter: "408999965734000000000", drop: "34266000000000", reconciled: true },
+      },
+      checks: [], pass: true,
+    };
+    const out = renderProof(
+      withOfficial("100", "10000000000000000"),
+      [refused("A0", [{ name: "Refused", args: { reasonCode: "WRONG_CALLER" } }]), refused("A1", []), ctl],
+      withOfficial("120", "9946523000000000"),
+    );
+    expect(out).not.toContain("TargetedSponsor");
+    expect(out).toContain(`Official control payer (ChallengeSponsor): [${CH}]`);
+    expect(out).toContain("| A0 | WRONG_CALLER | `Refused` event in the receipt | reverted, paid by sender |");
+    expect(out).toContain("| A1 | NO_BUCKET | preflight decision (`previewWillPay`) | reverted, paid by sender |");
+    expect(out).toContain("status success, block 115, paid by sponsor, fee 0.000034266");
+    expect(out).toContain("`remainingBudgetWei` on ChallengeSponsor: 0.01 at block 100 → 0.009946523 at block 120");
+    expect(out).toContain("(drop 0.000034266, exactly this transaction's fee)");
+  });
 });
