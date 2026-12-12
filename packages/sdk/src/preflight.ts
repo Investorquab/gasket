@@ -8,7 +8,9 @@
  * Checks, in order:
  *   1. the target call simulates without reverting (eth_call from the sender);
  *   2. gas is sized with the payer included (eth_estimateGas with payer/payerData, +20%), because willPay
- *      itself costs gas (about 5.3k on Atlantic);
+ *      itself costs gas (about 5.3k on Atlantic). The estimate carries an explicit `gas` at the payer's own
+ *      gas-limit cap: without one the node runs willPay with the block gas limit, the sponsor refuses it, and
+ *      the estimate fails with an empty revert (seen on GasketSponsor and ChallengeSponsor, 2026-12-12);
  *   3. the sponsor approves: previewWillPay on a Gasket sponsor (returns the reason), otherwise an eth_call
  *      of willPay from the sender (verified on Atlantic: it predicts approval exactly and writes nothing).
  *      eth_estimateGas does NOT predict approval: it returns an estimate even for unapproved senders.
@@ -45,6 +47,9 @@ export interface PreflightInput {
   registry?: Address;
   /** Use this fee instead of the latest base fee. */
   maxFeePerGas?: bigint;
+  /** Gas limit sent with the payer-included estimate. Default: the payer's own cap (Gasket `config` and call
+   *  rule, or `maxGasLimitPerTx`), else ESTIMATE_GAS_FALLBACK. */
+  estimateGasCap?: bigint;
   maxPriorityFeePerGas?: bigint;
 }
 
@@ -78,6 +83,46 @@ export interface PreflightResult {
 
 /** Gas for simulating the target call: the spec's willPay cap, generous for any single call. */
 const SIM_GAS = 20_000_000n;
+
+/** Gas sent with the payer-included estimate when the payer's own cap is not readable. */
+export const ESTIMATE_GAS_FALLBACK = 200_000n;
+
+const capAbi = [
+  { type: "function", name: "maxGasLimitPerTx", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+] as const;
+
+/**
+ * The largest gasLimit the payer will approve for this call, when it says so: a Gasket sponsor's global cap
+ * (and the tighter call rule cap, if set), or a starter-kit sponsor's `maxGasLimitPerTx`.
+ */
+export async function payerGasCap(client: PublicClient, payer: Address, to: Address, data: Hex): Promise<bigint | undefined> {
+  try {
+    const cfg = (await client.readContract({ address: payer, abi: gasketAbi, functionName: "config" })) as readonly bigint[];
+    let cap = BigInt(cfg[1] ?? 0n);
+    try {
+      const rule = (await client.readContract({
+        address: payer,
+        abi: gasketAbi,
+        functionName: "callRules",
+        args: [to, (data.length >= 10 ? data.slice(0, 10) : "0x00000000") as Hex],
+      })) as readonly [boolean, boolean, bigint];
+      const ruleCap = BigInt(rule[2]);
+      if (ruleCap > 0n && (cap === 0n || ruleCap < cap)) cap = ruleCap;
+    } catch {
+      /* no call rule readable: the global cap stands */
+    }
+    if (cap > 0n) return cap;
+  } catch {
+    /* not a Gasket sponsor */
+  }
+  try {
+    const cap = await client.readContract({ address: payer, abi: capAbi, functionName: "maxGasLimitPerTx" });
+    if (cap > 0n) return cap;
+  } catch {
+    /* no readable cap */
+  }
+  return undefined;
+}
 
 /**
  * eth_call at a real fee. Without a gas price, Atlantic runs eth_call with base fee 0, so a sponsor that charges
@@ -175,6 +220,7 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
   let gasLimit = input.gasLimit ?? 0n;
   let estimatedGas: bigint | undefined;
   if (input.gasLimit === undefined) {
+    const cap = input.estimateGasCap ?? (await payerGasCap(client, input.payer, input.to, input.data)) ?? ESTIMATE_GAS_FALLBACK;
     try {
       const est = (await client.request({
         method: "eth_estimateGas",
@@ -186,15 +232,23 @@ export async function preflight(client: PublicClient, input: PreflightInput): Pr
             value: numberToHex(value),
             payer: input.payer,
             payerData,
+            gas: numberToHex(cap),
+            maxFeePerGas: numberToHex(maxFeePerGas),
+            maxPriorityFeePerGas: numberToHex(maxPriorityFeePerGas),
           } as never,
           "latest",
         ],
       } as never)) as Hex;
       estimatedGas = BigInt(est);
-      gasLimit = (estimatedGas * GAS_BUFFER_BPS + 9_999n) / 10_000n;
-      steps.push({ name: "gas", status: "pass", detail: `estimate ${estimatedGas} with the payer, limit ${gasLimit} (+20%)` });
+      const buffered = (estimatedGas * GAS_BUFFER_BPS + 9_999n) / 10_000n;
+      gasLimit = buffered > cap ? cap : buffered;
+      steps.push({
+        name: "gas",
+        status: "pass",
+        detail: `estimate ${estimatedGas} with the payer (under its cap ${cap}), limit ${gasLimit}${buffered > cap ? " (+20% clamped to the cap)" : " (+20%)"}`,
+      });
     } catch (e) {
-      gasLimit = 200_000n;
+      gasLimit = cap < ESTIMATE_GAS_FALLBACK ? cap : ESTIMATE_GAS_FALLBACK;
       steps.push({ name: "gas", status: targetOk ? "fail" : "skip", detail: `estimate failed (${revertText(e)}); fallback ${gasLimit}` });
     }
   } else {
