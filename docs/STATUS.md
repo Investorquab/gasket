@@ -38,7 +38,7 @@ Live results after the fix (free, read-only): `preflight --from $A` passes every
 **Later 2026-12-12 (local, not pushed yet):**
 - **Submodules:** `contracts/lib` is now two git submodules pinned to the exact commits the vendored copies matched file for file: OpenZeppelin v5.4.0 (`c64a1ed`) and forge-std `15b2df9` (v1.17.0 + 11 commits). GasketSponsor's executable bytecode is identical (metadata hash differs only by line endings). Fresh `git clone --recurse-submodules` builds and passes all 75 contract tests. README and REVIEWER give the clone step.
 - **x402 honesty fix:** the gas station is built and offline-tested only; it has never run on Atlantic, needs a VOUCHER-mode sponsor (ours is OPEN), and the agent's address must exist on-chain (80004). Landing page, FAQ, README and its package README now say so; the live run is listed under "Planned after the hackathon".
-- Not done from the merge-readiness list (by choice): splitting the challenge harness (verify/evidence, A/B/C, ChallengeSponsor) from the reusable core; removing project-internal files (STATUS, research, AGENTS.md, CLAUDE.md) from the public repo.
+- Not done from the merge-readiness list (by choice): splitting the challenge harness (verify/evidence, A/B/C, ChallengeSponsor) from the reusable core; removing STATUS and research from the public repo.
 
 **Pushed** with the developer's yes (see git log). **Next:** the developer submits the form (https://forms.gle/MZh3wVj4VYKg8qb36) before Sat 2026-12-19 23:59 UTC+8.
 

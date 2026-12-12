@@ -3,7 +3,7 @@
 This is an **internal** audit of Gasket, performed by the build team, not an independent third party. It
 attacked the repository and the contracts locally: the `GasketSponsor` policy contract, its types and example
 target, and the SDK and CLI that build and sign transactions. No live Atlantic transaction was sent and the
-deployed rehearsal sponsor was not attacked (AGENTS.md rule 6). Confirmed findings were fixed where a clean fix
+deployed rehearsal sponsor was not attacked (the project rule: no live transaction without the developer's explicit approval). Confirmed findings were fixed where a clean fix
 exists, and the fixes were re-run; findings that are inherent to the Pharos model are documented with the
 reasoning and deployment guidance. Failures are kept in the table below.
 
